@@ -22,7 +22,7 @@ class Store(ctx: Context) {
                     o.optString("src"), o.optString("t"), o.optInt("p"), o.optInt("km"),
                     o.optInt("m"), o.optInt("y"), o.optInt("kw"), o.optString("u"),
                     o.optJSONArray("f")?.let { f -> (0 until f.length()).map { f.getString(it) }.toSet() } ?: emptySet(),
-                    o.optString("i"), o.optBoolean("c")
+                    o.optString("i"), o.optBoolean("c"), o.optString("z")
                 )
             }
         }.getOrNull()
@@ -34,7 +34,7 @@ class Store(ctx: Context) {
             a.put(
                 JSONObject().put("src", it.source).put("t", it.title).put("p", it.price).put("km", it.km)
                     .put("m", it.regMonth).put("y", it.regYear).put("kw", it.kw).put("u", it.url)
-                    .put("f", JSONArray(it.features.toList())).put("i", it.image).put("c", it.checked)
+                    .put("f", JSONArray(it.features.toList())).put("i", it.image).put("c", it.checked).put("z", it.zip)
             )
         }
         p.edit().putString("listings", a.toString()).apply()
@@ -55,6 +55,20 @@ class Store(ctx: Context) {
         p.edit().putString("warnings", o.toString()).apply()
     }
 
+    /** Geokoordinaten je PLZ (Cache) */
+    fun loadGeo(): Map<String, Pair<Double, Double>> = p.getString("geo", null)?.let { s ->
+        runCatching {
+            val o = JSONObject(s)
+            o.keys().asSequence().associateWith { k -> val a = o.getJSONArray(k); a.getDouble(0) to a.getDouble(1) }
+        }.getOrNull()
+    } ?: emptyMap()
+
+    fun saveGeo(g: Map<String, Pair<Double, Double>>) {
+        val o = JSONObject()
+        g.forEach { (k, v) -> o.put(k, JSONArray().put(v.first).put(v.second)) }
+        p.edit().putString("geo", o.toString()).apply()
+    }
+
     fun loadSkipped(): Set<String> = p.getString("skipped", null)?.let { s ->
         runCatching { val a = JSONArray(s); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrNull()
     } ?: emptySet()
@@ -67,7 +81,7 @@ class Store(ctx: Context) {
         .put("fuel", v.fuel.name).put("gear", v.gear.name).put("cond", v.condition.name)
         .put("hu", v.huMonths).put("owners", v.owners)
         .put("features", JSONArray(v.features.toList())).put("defects", JSONArray(v.defects))
-        .put("notes", v.notes)
+        .put("notes", v.notes).put("zip", v.homeZip).put("radius", v.radiusKm)
 
     private fun vehicleFromJson(o: JSONObject): Vehicle {
         fun arr(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
@@ -79,7 +93,8 @@ class Store(ctx: Context) {
             gear = runCatching { Gear.valueOf(o.optString("gear")) }.getOrDefault(Gear.MANUELL),
             condition = runCatching { Condition.valueOf(o.optString("cond")) }.getOrDefault(Condition.GUT),
             huMonths = o.optInt("hu", 24), owners = o.optInt("owners"),
-            features = arr("features").toSet(), defects = arr("defects"), notes = o.optString("notes")
+            features = arr("features").toSet(), defects = arr("defects"), notes = o.optString("notes"),
+            homeZip = o.optString("zip"), radiusKm = o.optInt("radius")
         )
     }
 }

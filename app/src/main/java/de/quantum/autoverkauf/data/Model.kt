@@ -45,7 +45,10 @@ data class Vehicle(
     val owners: Int = 0,
     val features: Set<String> = emptySet(),
     val defects: List<String> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    /** Wohnort für Umkreissuche; radiusKm 0 = bundesweit */
+    val homeZip: String = "",
+    val radiusKm: Int = 0
 ) {
     val isBasicComplete get() = missingFields().isEmpty()
     fun missingFields(): List<String> = listOfNotNull(
@@ -71,7 +74,9 @@ data class Listing(
     val features: Set<String> = emptySet(),
     val image: String = "",
     /** true = Inserat wurde geöffnet und die komplette Ausstattungsliste gelesen */
-    val checked: Boolean = false
+    val checked: Boolean = false,
+    /** PLZ des Anbieters (aus der Trefferkarte) */
+    val zip: String = ""
 ) {
     val ageYears get() = ageYears(regMonth, regYear)
     /**
@@ -88,3 +93,12 @@ data class Listing(
 
 fun fmtEuro(v: Int) = "%,d €".format(v).replace(',', '.')
 fun fmtKm(v: Int) = "%,d km".format(v).replace(',', '.')
+
+/** Luftlinie in km (Haversine). */
+fun distanceKm(a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
+    val r = 6371.0
+    val dLat = Math.toRadians(b.first - a.first); val dLon = Math.toRadians(b.second - a.second)
+    val h = Math.sin(dLat / 2).let { it * it } +
+            Math.cos(Math.toRadians(a.first)) * Math.cos(Math.toRadians(b.first)) * Math.sin(dLon / 2).let { it * it }
+    return 2 * r * Math.asin(Math.sqrt(h))
+}

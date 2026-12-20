@@ -179,5 +179,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         listingsVersion++
     }
 
-    fun estimate(): Estimate? = PriceEstimator.estimate(vehicle, listings)
+    fun estimate(): Estimate? = PriceEstimator.estimate(vehicle, listings) { distanceOf(it) }
+
+    // ---- Umkreis: PLZ -> Koordinaten (Android-Geocoder, gecacht)
+    var geo by mutableStateOf(store.loadGeo())
+        private set
+
+    fun homeGeo(): Pair<Double, Double>? = vehicle.homeZip.takeIf { it.length == 5 }?.let { geo[it] }
+
+    fun distanceOf(l: Listing): Double? {
+        val h = homeGeo() ?: return null
+        val g = geo[l.zip] ?: return null
+        return de.quantum.autoverkauf.data.distanceKm(h, g)
+    }
+
+    /** Fehlende PLZ auflösen (eigene + Anbieter). */
+    suspend fun resolveZips() {
+        val need = (listOf(vehicle.homeZip) + listings.map { it.zip }).filter { it.length == 5 && it !in geo }.distinct()
+        if (need.isEmpty() || !android.location.Geocoder.isPresent()) return
+        val g = android.location.Geocoder(getApplication(), java.util.Locale.GERMANY)
+        val found = withContext(Dispatchers.IO) {
+            need.mapNotNull { z ->
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    g.getFromLocationName("$z, Deutschland", 1)?.firstOrNull()?.let { z to (it.latitude to it.longitude) }
+                }.getOrNull()
+            }.toMap()
+        }
+        if (found.isNotEmpty()) {
+            geo = geo + found
+            store.saveGeo(geo)
+            listingsVersion++
+        }
+    }
 }

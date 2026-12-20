@@ -37,7 +37,7 @@ object SearchUrls {
         return slug(cut.joinToString(" ").ifBlank { m })
     }
 
-    fun url(p: Portal, v: Vehicle) = candidates(p, v).first()
+    fun url(p: Portal, v: Vehicle, home: Pair<Double, Double>? = null) = candidates(p, v, home).first()
 
     /** Belegte mobile.de-Marken-IDs (Parameter ms=ID;;;). Andere Marken laufen über die Modellseite. */
     private val MOBILE_MAKE_IDS = mapOf(
@@ -45,12 +45,17 @@ object SearchUrls {
     )
 
     /** mobile.de-Suche mit echten Filtern (EZ, km, kW, Kraftstoff). Modellseiten ignorieren Filter! */
-    private fun mobileSearch(v: Vehicle, makeId: Int): String {
+    private fun mobileSearch(v: Vehicle, makeId: Int, home: Pair<Double, Double>?): String {
         val b = Uri.parse("https://suchen.mobile.de/fahrzeuge/search.html").buildUpon()
             .appendQueryParameter("isSearchRequest", "true")
             .appendQueryParameter("s", "Car").appendQueryParameter("vc", "Car")
             .appendQueryParameter("dam", "false")
             .appendQueryParameter("ms", "$makeId;;;")
+        if (v.radiusKm > 0 && home != null) {
+            b.appendQueryParameter("ll", "%.6f,%.6f".format(java.util.Locale.US, home.first, home.second))
+            b.appendQueryParameter("rd", v.radiusKm.toString())
+            b.appendQueryParameter("cn", "DE")
+        }
         if (v.regYear > 0) b.appendQueryParameter("fr", "${v.regYear - 1}:${v.regYear + 1}")
         if (v.mileageKm > 0) {
             val tol = maxOf(30_000.0, v.mileageKm * 0.35)
@@ -65,14 +70,14 @@ object SearchUrls {
     }
 
     /** Einstiegs-URLs vom genauesten zum allgemeinsten – bei "Seite nicht gefunden" wird die nächste geladen. */
-    fun candidates(p: Portal, v: Vehicle): List<String> = when (p) {
+    fun candidates(p: Portal, v: Vehicle, home: Pair<Double, Double>? = null): List<String> = when (p) {
         Portal.MOBILE -> {
             val make = if (v.make.isNotBlank()) makeSlug(v.make) else ""
             val model = if (v.model.isNotBlank()) modelSlug(v.model) else ""
             val fuel = when (v.fuel) { Fuel.BENZIN -> "benzin"; Fuel.DIESEL -> "diesel"; else -> "" }
             val base = "https://suchen.mobile.de/auto/"
             listOfNotNull(
-                MOBILE_MAKE_IDS[make]?.let { mobileSearch(v, it) },
+                MOBILE_MAKE_IDS[make]?.let { mobileSearch(v, it, home) },
                 if (make.isNotEmpty() && model.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$model-$fuel.html" else null,
                 if (make.isNotEmpty() && model.isNotEmpty()) "$base$make-$model.html" else null,
                 if (make.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$fuel.html" else null,
@@ -98,6 +103,10 @@ object SearchUrls {
         val b = Uri.parse("https://www.autoscout24.de/lst$path").buildUpon()
             .appendQueryParameter("atype", "C")
             .appendQueryParameter("cy", "D")
+        if (v.radiusKm > 0 && v.homeZip.length == 5) {
+            b.appendQueryParameter("zip", v.homeZip)
+            b.appendQueryParameter("zipr", v.radiusKm.toString())
+        }
         if (v.regYear > 0) {
             b.appendQueryParameter("fregfrom", (v.regYear - 1).toString())
             b.appendQueryParameter("fregto", (v.regYear + 1).toString())

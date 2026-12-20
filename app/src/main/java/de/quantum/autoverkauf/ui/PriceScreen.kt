@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +56,9 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
     val n = vm.listings.size
     val ver = vm.listingsVersion
     val est = remember(v, ver) { vm.estimate() }
-    val comps = remember(v, ver) { vm.listings.filter { PriceEstimator.isComparable(v, it) }.sortedBy { it.price } }
+    val geoVer = vm.geo.size
+    val comps = remember(v, ver, geoVer) { vm.listings.filter { PriceEstimator.isComparable(v, it, vm.distanceOf(it)) }.sortedBy { it.price } }
+    LaunchedEffect(ver, v.homeZip) { vm.resolveZips() }
     var confirmClear by remember { mutableStateOf(false) }
     val check = remember { CheckState() }
     var checkRun by remember { mutableStateOf(0) }
@@ -75,6 +78,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                     Text("Fehlt: " + v.missingFields().joinToString(", ") + ". Ohne diese Angaben kann nicht sinnvoll verglichen werden.")
                 }
             }
+            item { RadiusCard(vm) }
             item {
                 SectionCard("Vergleichsangebote sammeln") {
                     Text(
@@ -127,7 +131,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                     Text("Antippen öffnet das Inserat – so kannst du Zustand und Ausstattung selbst vergleichen.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(comps, key = { it.key }) { l -> ListingRow(l, v.features) {
+                items(comps, key = { it.key }) { l -> ListingRow(l, v.features, vm.distanceOf(l)) {
                     if (l.url.isNotBlank()) openListing(l)
                     else android.widget.Toast.makeText(ctx, "Für dieses Angebot wurde kein Link erkannt.", android.widget.Toast.LENGTH_SHORT).show()
                 } }
@@ -253,7 +257,7 @@ private fun ScatterChart(e: Estimate, ownKm: Int) {
 }
 
 @Composable
-private fun ListingRow(l: Listing, own: Set<String>, onClick: () -> Unit) {
+private fun ListingRow(l: Listing, own: Set<String>, dist: Double?, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             NetImage(l.image, Modifier.width(96.dp).height(72.dp))
@@ -266,7 +270,8 @@ private fun ListingRow(l: Listing, own: Set<String>, onClick: () -> Unit) {
                 Text(
                     listOfNotNull(
                         if (l.regYear > 0) "EZ " + (if (l.regMonth > 0) "%02d/".format(l.regMonth) else "") + l.regYear else null,
-                        fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source
+                        fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source,
+                        dist?.let { "≈ ${it.toInt()} km entfernt" } ?: l.zip.takeIf { it.isNotBlank() }?.let { "PLZ $it" }
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -292,5 +297,38 @@ private fun ListingRow(l: Listing, own: Set<String>, onClick: () -> Unit) {
                 modifier = Modifier.padding(start = 6.dp))
         }
         HorizontalDivider(Modifier.padding(top = 8.dp))
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RadiusCard(vm: AppViewModel) {
+    val v = vm.vehicle
+    var zip by remember(v.homeZip) { mutableStateOf(v.homeZip) }
+    SectionCard("Umkreis – lokale Marktlage") {
+        androidx.compose.material3.OutlinedTextField(
+            zip, { z -> zip = z.filter { it.isDigit() }.take(5); if (zip.length == 5 || zip.isEmpty()) vm.updateVehicle(v.copy(homeZip = zip)) },
+            label = { Text("Deine PLZ") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            supportingText = {
+                Text(when {
+                    zip.length != 5 -> "Für Entfernung und Umkreis-Suche"
+                    vm.homeGeo() == null -> "Ort wird ermittelt …"
+                    else -> "✓ Ort gefunden"
+                })
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(50, 100, 200, 0).forEach { r ->
+                androidx.compose.material3.FilterChip(v.radiusKm == r, { vm.updateVehicle(v.copy(radiusKm = r)) },
+                    label = { Text(if (r == 0) "Bundesweit" else "$r km") }, enabled = r == 0 || zip.length == 5)
+            }
+        }
+        Text(
+            if (v.radiusKm > 0) "Portalsuche und Preis nur mit Autos im Umkreis von ${v.radiusKm} km. Nach Änderung neu sammeln."
+            else "Bundesweit – Entfernung wird je Angebot angezeigt.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

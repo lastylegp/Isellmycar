@@ -74,22 +74,45 @@ object ListingParser {
 """
 
     /** Klickt auf "nächste Seite", falls vorhanden. Liefert "ok" oder "none". */
+    /** Klickt auf "nächste Seite" der Ergebnisliste – Bildergalerien/Karussells werden ausgeschlossen. */
     const val NEXT_JS = """
 (function(){
-  var s=['a[rel=next]','[aria-label*="nächste" i]','[aria-label*="Weiter" i]','[aria-label*="next" i]',
-         '[data-testid*="next" i]','[data-testid*="pagination-forward" i]'];
+  function bad(e){
+    var t=((e.getAttribute('aria-label')||'')+' '+(e.className||'')+' '+(e.getAttribute('data-testid')||'')).toLowerCase();
+    if(/bild|image|photo|foto|slide|gallery|galerie|carousel|karussell/.test(t)) return true;
+    var p=e.closest('[class*="allery"],[class*="arousel"],[class*="lider"],[class*="mage"],figure,article');
+    return !!p;
+  }
+  var s=['nav[aria-label*="pagin" i] a[rel=next]','a[rel=next]','[class*="agination"] [aria-label*="nächste" i]',
+         '[class*="agination"] [aria-label*="weiter" i]','[class*="agination"] [aria-label*="next" i]',
+         '[data-testid*="pagination-forward" i]','[data-testid*="pagination"][data-testid*="next" i]',
+         'nav [aria-label*="nächste Seite" i]','[aria-label*="nächste Seite" i]','[aria-label*="next page" i]'];
   for(var i=0;i<s.length;i++){
     var l=document.querySelectorAll(s[i]);
     for(var j=0;j<l.length;j++){
       var e=l[j];
-      if(e.disabled||e.getAttribute('aria-disabled')==='true') continue;
-      if(e.offsetParent===null) continue;
+      if(e.disabled||e.getAttribute('aria-disabled')==='true'||e.offsetParent===null||bad(e)) continue;
       e.click(); return 'ok';
     }
   }
   return 'none';
 })()
 """
+
+    /** Seitenparameter in der URL hochzählen (mobile.de: pageNumber, AutoScout24: page). null = nicht möglich. */
+    fun nextPageUrl(url: String?, page: Int): String? {
+        if (url.isNullOrBlank()) return null
+        val u = android.net.Uri.parse(url)
+        val key = when {
+            u.host?.contains("mobile.de") == true && u.path?.contains("/fahrzeuge/search") == true -> "pageNumber"
+            u.host?.contains("autoscout24") == true && u.path?.startsWith("/lst") == true -> "page"
+            else -> return null
+        }
+        val b = u.buildUpon().clearQuery()
+        u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { b.appendQueryParameter(n, it) } }
+        b.appendQueryParameter(key, page.toString())
+        return b.build().toString()
+    }
 
     const val SCROLL_JS = "window.scrollBy(0, Math.round(window.innerHeight*1.5)); document.documentElement.scrollTop + window.innerHeight >= document.documentElement.scrollHeight - 10"
 
@@ -140,8 +163,9 @@ object ListingParser {
         val kw = kwRe.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val title = heading.ifBlank { t.lineSequence().map { it.trim() }.firstOrNull { it.length > 3 && !it.contains('€') } ?: "" }
             .take(120)
+        val zip = Regex("""(?:^|[\s,(]|DE-)(\d{5})\s+[A-ZÄÖÜ][a-zäöüß]""").find(t0)?.groupValues?.get(1) ?: ""
         return Listing(source, title, price, km, month, year, kw, href, Equipment.detect("$heading\n$t0"),
-            img.takeIf { it.startsWith("http") } ?: "")
+            img.takeIf { it.startsWith("http") } ?: "", zip = zip)
     }
 
     fun parse(source: String, raw: String?): List<Listing> =

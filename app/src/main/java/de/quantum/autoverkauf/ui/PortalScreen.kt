@@ -61,7 +61,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
     var status by remember {
         mutableStateOf("Cookie-Banner bestätigen, ggf. Filter (EZ, km) im Portal anpassen, dann übernehmen.")
     }
-    val candidates = remember { SearchUrls.candidates(portal, vm.vehicle) }
+    val candidates = remember { SearchUrls.candidates(portal, vm.vehicle, vm.homeGeo()) }
     val startUrl = candidates.first()
     var candIdx by remember { mutableStateOf(0) }
     var finished by remember { mutableStateOf<String?>(null) }
@@ -129,14 +129,19 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
 
     fun auto() {
         job = scope.launch {
-            var pages = 0; var total = 0
+            var pages = 0; var total = 0; var emptyInRow = 0
             try {
                 while (true) {
                     val (found, added) = collectPage()
                     pages++; total += added
                     status = "Seite $pages: $found erkannt, $added neu …"
                     if (found == 0 || pages >= 8) break
-                    if (eval(ListingParser.NEXT_JS)?.contains("ok") != true) break
+                    emptyInRow = if (added == 0) emptyInRow + 1 else 0
+                    if (emptyInRow >= 2) break // Seite ändert sich nicht mehr -> Ende der Liste
+                    // bevorzugt über die Adresse blättern – zuverlässiger als Klicks
+                    val next = ListingParser.nextPageUrl(web.url, pages + 1)
+                    if (next != null) web.loadUrl(next)
+                    else if (eval(ListingParser.NEXT_JS)?.contains("ok") != true) break
                     delay(1500)
                     var waited = 0
                     while (loading && waited < 15_000) { delay(250); waited += 250 }

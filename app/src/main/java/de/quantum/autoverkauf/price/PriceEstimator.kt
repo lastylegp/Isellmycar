@@ -29,7 +29,8 @@ data class EquipLine(val name: String, val euro: Int, val pct: Double, val marke
 
 object PriceEstimator {
 
-    fun isComparable(v: Vehicle, l: Listing): Boolean {
+    fun isComparable(v: Vehicle, l: Listing, distKm: Double? = null): Boolean {
+        if (v.radiusKm > 0 && distKm != null && distKm > v.radiusKm) return false
         if (l.price <= 0 || l.km <= 0 || l.regYear <= 0) return false
         if (v.regYear > 0 && abs(l.regYear - v.regYear) > 2) return false
         if (v.mileageKm > 0) {
@@ -92,8 +93,8 @@ object PriceEstimator {
         return DoubleArray(3) { m[it][3] / m[it][it] }
     }
 
-    fun estimate(v: Vehicle, all: List<Listing>): Estimate? {
-        val comps = all.filter { isComparable(v, it) }
+    fun estimate(v: Vehicle, all: List<Listing>, dist: (Listing) -> Double? = { null }): Estimate? {
+        val comps = all.filter { isComparable(v, it, dist(it)) }
         if (comps.size < 3) return null
         val ps = comps.map { it.price }.sorted()
         val q1 = pct(ps, 0.25); val q3 = pct(ps, 0.75); val iqr = q3 - q1
