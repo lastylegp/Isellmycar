@@ -3,7 +3,11 @@ package de.quantum.autoverkauf.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,23 +123,54 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
 
 @Composable
 private fun EstimateCard(e: Estimate, ownKm: Int) {
-    SectionCard("Preisempfehlung") {
-        Text("Inseratspreis (VB)", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
-        Text(fmtEuro(e.askPrice), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
-        KV("Marktniveau (Angebote, dein Auto)", fmtEuro(e.market))
-        KV("Schmerzgrenze bei Verhandlung", fmtEuro(e.floor))
-        KV("Schnellverkauf", fmtEuro(e.quick))
-        KV("Spanne der Angebote (25–75 %)", "${fmtEuro(e.p25)} – ${fmtEuro(e.p75)}")
-        KV("Median", fmtEuro(e.median))
-        e.per10kKm?.let { KV("Preiseffekt je 10.000 km", fmtEuro(it)) }
-        e.perYear?.let { KV("Preiseffekt je Jahr", fmtEuro(it)) }
-        Text("Dein Preis ist günstiger als ${100 - e.askPercentile} % der Vergleichsangebote.",
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-        Text(e.method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        ScatterChart(e, ownKm)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(BrandGradient).padding(22.dp)) {
+            Column {
+                Text("EMPFOHLENER INSERATSPREIS (VB)", color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(fmtEuro(e.askPrice), color = Color.White, style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    HeroStat("Schmerzgrenze", fmtEuro(e.floor))
+                    HeroStat("Schnellverkauf", fmtEuro(e.quick))
+                    HeroStat("Marktniveau", fmtEuro(e.market))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Günstiger als ${100 - e.askPercentile} % der ${e.used.size} Vergleichsangebote",
+                    color = BrandAmber, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        SectionCard("Ausstattung im Preis") {
+            if (e.equipDetails.isEmpty()) Text("Keine Ausstattung eingetragen – trag sie unter Fahrzeugdaten ein, sie fließt in den Preis ein.",
+                style = MaterialTheme.typography.bodyMedium)
+            else {
+                e.equipDetails.forEach { (f, eur) -> KV(f, "+ " + fmtEuro(eur)) }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                KV("Ausstattung gesamt", "+ ${fmtEuro(e.equipEuro)} (%.1f %%)".format(e.equipOwn * 100))
+            }
+            Text("Vergleichsangebote: Ø %.1f %% Ausstattungswert erkannt – wird herausgerechnet.".format(e.equipAvg * 100),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp))
+        }
+        SectionCard("Marktdaten") {
+            KV("Spanne der Angebote (25–75 %)", "${fmtEuro(e.p25)} – ${fmtEuro(e.p75)}")
+            KV("Median", fmtEuro(e.median))
+            e.per10kKm?.let { KV("Preiseffekt je 10.000 km", fmtEuro(it)) }
+            e.perYear?.let { KV("Preiseffekt je Jahr", fmtEuro(it)) }
+            Text(e.method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(12.dp))
+            ScatterChart(e, ownKm)
+        }
+    }
+}
+
+@Composable
+private fun HeroStat(label: String, value: String) {
+    Column {
+        Text(label, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -192,6 +227,10 @@ private fun ListingRow(l: Listing, onClick: () -> Unit) {
                 fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (l.features.isNotEmpty()) Text(
+            l.features.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary, maxLines = 1
         )
         HorizontalDivider(Modifier.padding(top = 8.dp))
     }

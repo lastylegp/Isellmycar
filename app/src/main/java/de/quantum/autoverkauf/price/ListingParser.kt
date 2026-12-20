@@ -1,5 +1,6 @@
 package de.quantum.autoverkauf.price
 
+import de.quantum.autoverkauf.data.Equipment
 import de.quantum.autoverkauf.data.Listing
 import org.json.JSONArray
 import org.json.JSONTokener
@@ -108,7 +109,7 @@ object ListingParser {
         val kw = kwRe.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val title = heading.ifBlank { t.lineSequence().map { it.trim() }.firstOrNull { it.length > 3 && !it.contains('€') } ?: "" }
             .take(120)
-        return Listing(source, title, price, km, month, year, kw, href)
+        return Listing(source, title, price, km, month, year, kw, href, Equipment.detect("$heading\n$t0"))
     }
 
     fun parse(source: String, raw: String?): List<Listing> =

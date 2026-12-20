@@ -1,5 +1,6 @@
 package de.quantum.autoverkauf.price
 
+import de.quantum.autoverkauf.data.Equipment
 import de.quantum.autoverkauf.data.Listing
 import de.quantum.autoverkauf.data.Vehicle
 import kotlin.math.abs
@@ -16,7 +17,11 @@ data class Estimate(
     val method: String,
     val per10kKm: Int?,   // Preisänderung je 10.000 km (negativ)
     val perYear: Int?,    // Preisänderung je Jahr Alter (negativ)
-    val askPercentile: Int
+    val askPercentile: Int,
+    val equipOwn: Double,          // Ausstattungsaufschlag eigenes Auto (wirksam)
+    val equipAvg: Double,          // Ø erkannter Aufschlag der Vergleichsangebote
+    val equipEuro: Int,            // Effekt der Ausstattung in €
+    val equipDetails: List<Pair<String, Int>> // Merkmal -> € (eigenes Auto)
 )
 
 object PriceEstimator {
@@ -84,6 +89,12 @@ object PriceEstimator {
         val used = comps.filter { it.price >= q1 - 1.5 * iqr && it.price <= q3 + 1.5 * iqr }
         if (used.size < 3) return null
         val up = used.map { it.price }.sorted()
+        // Ausstattung herausrechnen: Preise auf Grundausstattung normieren
+        val norm = used.map { it.copy(price = (it.price / (1.0 + Equipment.premium(it.features))).roundToInt()) }
+        val np = norm.map { it.price }.sorted()
+        val equipAvg = used.map { Equipment.premium(it.features) }.average()
+        // Inseratstexte zeigen nur Highlights -> eigene Ausstattung nur zu 70 % ansetzen (Erkennungslücke ausgleichen)
+        val ownRaw = Equipment.premium(v.features)
 
         val vKm = if (v.mileageKm > 0) v.mileageKm else used.map { it.km }.average().toInt()
         val vAge = if (v.regYear > 0) v.ageYears else used.map { it.ageYears }.average()
@@ -92,25 +103,27 @@ object PriceEstimator {
         var method = ""
         var b10k: Int? = null
         var bYear: Int? = null
-        if (used.size >= 8) {
-            val c = ols(used)
+        val ownEq = ownRaw * 0.7
+        if (norm.size >= 8) {
+            val c = ols(norm)
             if (c != null && c[1] <= 0 && c[2] <= 0) {
                 est = c[0] + c[1] * vKm / 10_000.0 + c[2] * vAge
-                method = "Regression (km + Alter) über ${used.size} Angebote"
+                method = "Regression (km + Alter + Ausstattung) über ${used.size} Angebote"
                 b10k = c[1].roundToInt(); bYear = c[2].roundToInt()
             }
         }
         if (est == null) {
             // gewichteter Mittelwert der ähnlichsten Angebote
-            val near = used.map { l ->
+            val near = norm.map { l ->
                 val d = abs(l.km - vKm) / 20_000.0 + abs(l.ageYears - vAge) / 1.0 +
                         (if (v.powerKw > 0 && l.kw > 0) abs(l.kw - v.powerKw) / 20.0 else 0.0)
                 l to 1.0 / (1.0 + d)
             }.sortedByDescending { it.second }.take(7)
             est = near.sumOf { it.first.price * it.second } / near.sumOf { it.second }
-            method = "Ähnlichste ${near.size} von ${used.size} Angeboten (gewichtet)"
+            method = "Ähnlichste ${near.size} von ${used.size} Angeboten (gewichtet, ausstattungsbereinigt)"
         }
-        val clamped = est.coerceIn(pct(up, 0.10), pct(up, 0.90))
+        val base = est.coerceIn(pct(np, 0.05), pct(np, 0.95))
+        val clamped = base * (1.0 + ownEq)
         val f = v.condition.factor * huFactor(v.huMonths)
         val market = round100(clamped)
         // Angebote sind überwiegend Händlerpreise inkl. Gewährleistung -> privat etwas darunter ansetzen.
@@ -121,7 +134,10 @@ object PriceEstimator {
         return Estimate(
             used, market, ask, floor, quick,
             round100(pct(up, 0.25)), round100(pct(up, 0.5)), round100(pct(up, 0.75)),
-            method, b10k, bYear, askPct
+            method, b10k, bYear, askPct,
+            ownEq, equipAvg, round100(base * ownEq),
+            v.features.mapNotNull { f -> Equipment.table[f]?.let { f to round100(base * it.first * 0.7) } }
+                .filter { it.second > 0 }.sortedByDescending { it.second }
         )
     }
 }
