@@ -48,6 +48,7 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.userAgentString = browserUserAgent(settings.userAgentString)
             settings.blockNetworkImage = true // Bilder brauchen wir hier nicht – spart Daten
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { loading = true }

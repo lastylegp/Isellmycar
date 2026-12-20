@@ -47,6 +47,10 @@ import java.net.URL
 
 private val imgCache = LruCache<String, ImageBitmap>(80)
 
+/** Normale Chrome-Kennung statt WebView ("; wv", "Version/4.0") – manche Portale verstecken sonst Bilder/Galerien. */
+fun browserUserAgent(ua: String): String =
+    ua.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
+
 /** Vorschaubild eines Vergleichsangebots (aus dem Inserat übernommen). */
 @Composable
 fun NetImage(url: String, modifier: Modifier) {
@@ -90,6 +94,7 @@ fun ListingViewScreen(url: String, title: String, onBack: () -> Unit) {
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.userAgentString = browserUserAgent(settings.userAgentString)
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { loading = true }
                 override fun onPageFinished(view: WebView?, url: String?) { loading = false }

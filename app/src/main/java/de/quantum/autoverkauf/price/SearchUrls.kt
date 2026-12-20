@@ -39,6 +39,31 @@ object SearchUrls {
 
     fun url(p: Portal, v: Vehicle) = candidates(p, v).first()
 
+    /** Belegte mobile.de-Marken-IDs (Parameter ms=ID;;;). Andere Marken laufen über die Modellseite. */
+    private val MOBILE_MAKE_IDS = mapOf(
+        "bmw" to 3500, "volkswagen" to 25200, "mercedes-benz" to 17200, "audi" to 1900, "opel" to 19000, "ford" to 9000
+    )
+
+    /** mobile.de-Suche mit echten Filtern (EZ, km, kW, Kraftstoff). Modellseiten ignorieren Filter! */
+    private fun mobileSearch(v: Vehicle, makeId: Int): String {
+        val b = Uri.parse("https://suchen.mobile.de/fahrzeuge/search.html").buildUpon()
+            .appendQueryParameter("isSearchRequest", "true")
+            .appendQueryParameter("s", "Car").appendQueryParameter("vc", "Car")
+            .appendQueryParameter("dam", "false")
+            .appendQueryParameter("ms", "$makeId;;;")
+        if (v.regYear > 0) b.appendQueryParameter("fr", "${v.regYear - 1}:${v.regYear + 1}")
+        if (v.mileageKm > 0) {
+            val tol = maxOf(30_000.0, v.mileageKm * 0.35)
+            b.appendQueryParameter("ml", "${maxOf(0, (v.mileageKm - tol).roundToInt())}:${(v.mileageKm + tol).roundToInt()}")
+        }
+        if (v.powerKw > 0) b.appendQueryParameter("pw", "${(v.powerKw * 0.9).roundToInt()}:${(v.powerKw * 1.1).roundToInt()}")
+        when (v.fuel) {
+            Fuel.BENZIN -> "PETROL"; Fuel.DIESEL -> "DIESEL"; Fuel.ELEKTRO -> "ELECTRICITY"; Fuel.LPG -> "LPG"; Fuel.CNG -> "CNG"
+            Fuel.HYBRID_B -> "HYBRID"; Fuel.HYBRID_D -> "HYBRID_DIESEL"
+        }.let { b.appendQueryParameter("ft", it) }
+        return b.build().toString()
+    }
+
     /** Einstiegs-URLs vom genauesten zum allgemeinsten – bei "Seite nicht gefunden" wird die nächste geladen. */
     fun candidates(p: Portal, v: Vehicle): List<String> = when (p) {
         Portal.MOBILE -> {
@@ -47,6 +72,7 @@ object SearchUrls {
             val fuel = when (v.fuel) { Fuel.BENZIN -> "benzin"; Fuel.DIESEL -> "diesel"; else -> "" }
             val base = "https://suchen.mobile.de/auto/"
             listOfNotNull(
+                MOBILE_MAKE_IDS[make]?.let { mobileSearch(v, it) },
                 if (make.isNotEmpty() && model.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$model-$fuel.html" else null,
                 if (make.isNotEmpty() && model.isNotEmpty()) "$base$make-$model.html" else null,
                 if (make.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$fuel.html" else null,

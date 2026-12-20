@@ -70,6 +70,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.userAgentString = browserUserAgent(settings.userAgentString)
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

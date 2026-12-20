@@ -37,6 +37,13 @@ object PriceEstimator {
             if (abs(l.km - v.mileageKm) > tol) return false
         }
         if (v.powerKw > 0 && l.kw > 0 && abs(l.kw - v.powerKw) > max(10.0, v.powerKw * 0.15)) return false
+        // Modell muss im Inseratstitel vorkommen (z. B. "320" in "BMW 320i Touring") – sonst rutschen 120i & Co. rein
+        if (v.model.isNotBlank() && l.title.isNotBlank()) {
+            val token = SearchUrls.modelSlug(v.model).filter { it.isLetterOrDigit() }.lowercase()
+            val t = l.title.lowercase().filter { it.isLetterOrDigit() }
+            val series = Regex("^\\d(er|reihe)$").matches(token) // "3er" steht selten im Titel
+            if (token.length >= 2 && !series && !t.contains(token)) return false
+        }
         return true
     }
 
