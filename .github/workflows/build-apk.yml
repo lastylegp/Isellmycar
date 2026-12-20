@@ -22,12 +22,18 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Isellmycar-debug.apk
+      - name: Build release AAB (unsigned, for Play Store)
+        run: ./gradlew bundleRelease --stacktrace
+      - name: Rename outputs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Isellmycar-debug.apk
+          cp app/build/outputs/bundle/release/app-release.aab Isellmycar-release-unsigned.aab
       - name: Publish as release "latest"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Latest build
           prerelease: true
-          files: Isellmycar-debug.apk
+          files: |
+            Isellmycar-debug.apk
+            Isellmycar-release-unsigned.aab

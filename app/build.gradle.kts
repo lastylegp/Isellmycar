@@ -8,14 +8,14 @@ plugins {
 
 android {
     namespace = "de.quantum.autoverkauf"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.quantum.autoverkauf"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 20
-        versionName = "2.7"
+        targetSdk = 36
+        versionCode = 21
+        versionName = "2.8"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // Fester Debug-Schlüssel im Repo: jeder CI-Build hat dieselbe Signatur -> Updates ohne Deinstallation
