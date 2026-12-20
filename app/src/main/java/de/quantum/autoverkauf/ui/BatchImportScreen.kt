@@ -71,7 +71,7 @@ fun BatchImportScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
             // Vorschlag: fehlende Motive der Reihe nach, Pflicht zuerst
-            val free = shots.filter { !vm.hasPhoto(it.id) }.sortedBy { if (it.required) 0 else 1 }
+            val free = shots.filter { !vm.hasPhoto(it.id) && !vm.isSkipped(it.id) }.sortedBy { if (it.required) 0 else 1 }
             files = files + fs
             assign = assign + fs.indices.map { i -> free.getOrNull(assign.size + i)?.id }
             loading = false

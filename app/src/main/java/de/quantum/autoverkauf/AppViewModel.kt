@@ -46,6 +46,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val shots: List<Shot> get() = ShotCatalog.shotsFor(vehicle)
 
+    /** Pflichtfotos, die der Nutzer bewusst übersprungen hat (z. B. nur ein Schlüssel vorhanden). */
+    var skipped by mutableStateOf(store.loadSkipped())
+        private set
+
+    fun isSkipped(id: String) = id in skipped
+
+    fun setSkipped(id: String, skip: Boolean) {
+        skipped = if (skip) skipped + id else skipped - id
+        store.saveSkipped(skipped)
+    }
+
+    /** Fehlt noch und zählt: Pflicht, nicht übersprungen, kein Foto. */
+    fun isOpen(s: Shot) = s.required && !isSkipped(s.id) && !hasPhoto(s.id)
+
     fun updateVehicle(v: Vehicle) {
         vehicle = v
         store.saveVehicle(v)
@@ -114,19 +128,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun exportAll() = shots.filter { photoFile(it.id).exists() }.forEach { exportToGallery(it.id) }
 
     fun requiredDone(): Pair<Int, Int> {
-        val req = shots.filter { it.required }
+        val req = shots.filter { it.required && !isSkipped(it.id) }
         return req.count { hasPhoto(it.id) } to req.size
     }
 
     fun nextMissing(exclude: String? = null): Shot? =
-        shots.firstOrNull { it.required && it.id != exclude && !hasPhoto(it.id) }
+        shots.firstOrNull { it.id != exclude && isOpen(it) }
 
     /** Konkrete Hinweise, was noch fehlt oder verbessert werden sollte. */
     fun hints(): List<String> {
         val out = mutableListOf<String>()
         val s = shots
-        if (!hasPhoto("front34l")) out += "Titelbild (Front ¾) fehlt – das entscheidet, ob jemand dein Inserat anklickt."
-        s.filter { it.required && it.id != "front34l" && !hasPhoto(it.id) }.forEach { out += "Fehlt: ${it.title}" }
+        if (!hasPhoto("front34l") && !isSkipped("front34l")) out += "Titelbild (Front ¾) fehlt – das entscheidet, ob jemand dein Inserat anklickt."
+        s.filter { it.id != "front34l" && isOpen(it) }.forEach { out += "Fehlt: ${it.title}" }
         s.filter { hasPhoto(it.id) && !warnings[it.id].isNullOrEmpty() }.forEach {
             out += "${it.title}: ${warnings[it.id]!!.first()} Neu aufnehmen?"
         }
@@ -136,7 +150,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if ((v.condition == Condition.GEBRAUCHT || v.condition == Condition.MAENGEL) && v.defects.isEmpty())
             out += "Zustand „${v.condition.label}“, aber keine Mängel eingetragen – Macken einzeln eintragen, dann bekommst du je eine Foto-Aufgabe."
         val optionalOpen = s.count { !it.required && !hasPhoto(it.id) }
-        if (optionalOpen > 0 && s.none { it.required && !hasPhoto(it.id) })
+        if (optionalOpen > 0 && s.none { isOpen(it) })
             out += "Pflicht erledigt 👍 – noch $optionalOpen optionale Fotos möglich (mehr Fotos = mehr Vertrauen)."
         return out
     }

@@ -17,6 +17,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Done
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -89,8 +93,13 @@ fun ShotListScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                s.title + if (s.required) "" else "  (optional)",
-                                fontWeight = if (s.required) FontWeight.SemiBold else FontWeight.Normal
+                                s.title + when {
+                                    vm.isSkipped(s.id) && !has -> "  (übersprungen)"
+                                    s.required -> ""
+                                    else -> "  (optional)"
+                                },
+                                fontWeight = if (s.required && !vm.isSkipped(s.id)) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (vm.isSkipped(s.id) && !has) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
                             )
                             Text(
                                 if (warn) vm.warnings[s.id]!!.joinToString(" ") else s.tip,
@@ -98,8 +107,19 @@ fun ShotListScreen(
                                 color = if (warn) Color(0xFFE65100) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        val skip = vm.isSkipped(s.id)
                         when {
-                            !has -> TextButton(onClick = { onPick(s.id) }) { Text("Galerie") }
+                            !has -> Box {
+                                var menu by remember { mutableStateOf(false) }
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Optionen") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Fotografieren") }, onClick = { menu = false; onShot(s.id) })
+                                    DropdownMenuItem(text = { Text("Aus Galerie") }, onClick = { menu = false; onPick(s.id) })
+                                    if (s.required) DropdownMenuItem(
+                                        text = { Text(if (skip) "Doch aufnehmen" else "Überspringen (gibt es nicht)") },
+                                        onClick = { menu = false; vm.setSkipped(s.id, !skip) })
+                                }
+                            }
                             warn -> IconButton(onClick = { deleteId = s.id }) { Icon(Icons.Default.Warning, "Warnung", tint = Color(0xFFE65100)) }
                             has -> IconButton(onClick = { deleteId = s.id }) { Icon(Icons.Default.CheckCircle, "Erledigt", tint = Color(0xFF2E7D32)) }
                         }

@@ -54,6 +54,12 @@ class Store(ctx: Context) {
         p.edit().putString("warnings", o.toString()).apply()
     }
 
+    fun loadSkipped(): Set<String> = p.getString("skipped", null)?.let { s ->
+        runCatching { val a = JSONArray(s); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrNull()
+    } ?: emptySet()
+
+    fun saveSkipped(s: Set<String>) = p.edit().putString("skipped", JSONArray(s.toList()).toString()).apply()
+
     private fun vehicleToJson(v: Vehicle) = JSONObject()
         .put("make", v.make).put("model", v.model).put("variant", v.variant)
         .put("regMonth", v.regMonth).put("regYear", v.regYear).put("km", v.mileageKm).put("kw", v.powerKw)
