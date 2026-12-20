@@ -48,13 +48,23 @@ data class Vehicle(
     val notes: String = "",
     /** Wohnort für Umkreissuche; radiusKm 0 = bundesweit */
     val homeZip: String = "",
-    val radiusKm: Int = 0
+    val radiusKm: Int = 0,
+    /** EZ-Spanne ± Jahre für den Vergleich; 0 = automatisch (±2, ab 25 Jahren ±5) */
+    val yearSpan: Int = 0
 ) {
+    /** Oldtimer-Alter (H-Kennzeichen-fähig) – km-Stand zählt dann weniger */
+    val isClassic get() = ageYears >= 30
+    fun effYearSpan() = if (yearSpan > 0) yearSpan else if (ageYears >= 25) 5 else 2
+    /** Portalsuche: bei Standard ±1 (Vergleich ±2), sonst volle Spanne */
+    fun searchYearSpan() = effYearSpan().let { if (yearSpan == 0 && it == 2) 1 else it }
+    fun kmTol(search: Boolean): Double =
+        if (isClassic) maxOf(50_000.0, mileageKm * (if (search) 0.55 else 0.6))
+        else maxOf(30_000.0, mileageKm * (if (search) 0.35 else 0.4))
     val isBasicComplete get() = missingFields().isEmpty()
     fun missingFields(): List<String> = listOfNotNull(
         if (make.isBlank()) "Marke" else null,
         if (model.isBlank()) "Modell" else null,
-        if (regYear <= 1950) "Erstzulassung" else null,
+        if (regYear <= 1900) "Erstzulassung" else null,
         if (mileageKm <= 0) "km-Stand" else null
     )
     val ageYears get() = ageYears(regMonth, regYear)

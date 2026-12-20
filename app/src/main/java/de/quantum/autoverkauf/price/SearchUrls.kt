@@ -56,9 +56,9 @@ object SearchUrls {
             b.appendQueryParameter("rd", v.radiusKm.toString())
             b.appendQueryParameter("cn", "DE")
         }
-        if (v.regYear > 0) b.appendQueryParameter("fr", "${v.regYear - 1}:${v.regYear + 1}")
+        if (v.regYear > 0) b.appendQueryParameter("fr", "${v.regYear - v.searchYearSpan()}:${v.regYear + v.searchYearSpan()}")
         if (v.mileageKm > 0) {
-            val tol = maxOf(30_000.0, v.mileageKm * 0.35)
+            val tol = v.kmTol(search = true)
             b.appendQueryParameter("ml", "${maxOf(0, (v.mileageKm - tol).roundToInt())}:${(v.mileageKm + tol).roundToInt()}")
         }
         if (v.powerKw > 0) b.appendQueryParameter("pw", "${(v.powerKw * 0.9).roundToInt()}:${(v.powerKw * 1.1).roundToInt()}")
@@ -112,11 +112,11 @@ object SearchUrls {
             }
         }
         if (v.regYear > 0) {
-            b.appendQueryParameter("fregfrom", (v.regYear - 1).toString())
-            b.appendQueryParameter("fregto", (v.regYear + 1).toString())
+            b.appendQueryParameter("fregfrom", (v.regYear - v.searchYearSpan()).toString())
+            b.appendQueryParameter("fregto", (v.regYear + v.searchYearSpan()).toString())
         }
         if (v.mileageKm > 0) {
-            val tol = maxOf(30_000.0, v.mileageKm * 0.35)
+            val tol = v.kmTol(search = true)
             b.appendQueryParameter("kmfrom", maxOf(0, (v.mileageKm - tol).roundToInt()).toString())
             b.appendQueryParameter("kmto", (v.mileageKm + tol).roundToInt().toString())
         }

@@ -14,8 +14,8 @@ android {
         applicationId = "de.quantum.autoverkauf"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.8"
+        versionCode = 22
+        versionName = "2.9"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // Fester Debug-Schlüssel im Repo: jeder CI-Build hat dieselbe Signatur -> Updates ohne Deinstallation

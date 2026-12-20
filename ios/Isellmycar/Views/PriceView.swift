@@ -21,6 +21,7 @@ struct PriceView: View {
                     }
                 }
                 radiusCard(v)
+                yearSpanCard(v)
                 SectionCard(title: "Vergleichsangebote sammeln") {
                     Text("Öffnet die Portalsuche mit deinen Daten. Dort ggf. Cookie-Banner bestätigen, dann „Seite übernehmen“ oder „Auto“ (blättert bis zu 8 Seiten – mehr Angebote = genauere Ausstattungswerte).")
                         .font(.subheadline)
@@ -47,7 +48,7 @@ struct PriceView: View {
                 if let e = est { EstimateCard(e: e, ownKm: v.mileageKm, hasFeatures: !v.features.isEmpty) }
                 else {
                     SectionCard(title: "Noch keine Schätzung") {
-                        Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±2 Jahre, km ±40 %, Leistung ±15 %).")
+                        Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±\(v.effYearSpan) Jahre, km ±\(v.isClassic ? 60 : 40) %, Leistung ±15 %).")
                     }
                 }
                 if !comps.isEmpty {
@@ -93,6 +94,22 @@ struct PriceView: View {
             if comps.contains(where: EquipmentChecker.needsCheck) { checker.run(m, comps) }
         }
         .onDisappear { checker.stop() }
+    }
+
+    private func yearSpanCard(_ v: Vehicle) -> some View {
+        SectionCard(title: "Baujahr-Spanne") {
+            FlowLayout(spacing: 6) {
+                ForEach([0, 1, 2, 3, 5, 10, 15], id: \.self) { s in
+                    Chip(text: s == 0 ? "Auto (±\(v.autoYearSpan))" : "±\(s) J.", on: (v.yearSpan ?? 0) == s) {
+                        m.vehicle.yearSpan = s == 0 ? nil : s
+                    }
+                }
+            }
+            Text((v.regYear > 0 ? "Vergleich mit EZ \(v.regYear - v.effYearSpan)–\(v.regYear + v.effYearSpan). " : "")
+                 + (v.isClassic ? "Oldtimer: km-Stand zählt weniger (±60 %). " : "")
+                 + "Für seltene Fahrzeuge/Oldtimer größere Spanne wählen – das Alter wird im Preis herausgerechnet. Nach Änderung neu sammeln.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
     }
 
     private func radiusCard(_ v: Vehicle) -> some View {

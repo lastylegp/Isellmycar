@@ -79,6 +79,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                 }
             }
             item { RadiusCard(vm) }
+            item { YearSpanCard(vm) }
             item {
                 SectionCard("Vergleichsangebote sammeln") {
                     Text(
@@ -122,7 +123,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
             }
             item {
                 if (est == null) SectionCard("Noch keine Schätzung") {
-                    Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±2 Jahre, km ±40 %, Leistung ±15 %).")
+                    Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±${v.effYearSpan()} Jahre, km ±${if (v.isClassic) 60 else 40} %, Leistung ±15 %).")
                 } else EstimateCard(est, vm.vehicle.mileageKm, vm.vehicle.features.isNotEmpty())
             }
             if (comps.isNotEmpty()) {
@@ -343,6 +344,27 @@ private fun RadiusCard(vm: AppViewModel) {
         Text(
             if (v.radiusKm > 0) "Portalsuche und Preis nur mit Autos im Umkreis von ${v.radiusKm} km. Nach Änderung neu sammeln."
             else "Bundesweit – Entfernung wird je Angebot angezeigt.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun YearSpanCard(vm: AppViewModel) {
+    val v = vm.vehicle
+    SectionCard("Baujahr-Spanne") {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 1, 2, 3, 5, 10, 15).forEach { s ->
+                val auto = if (v.ageYears >= 25) 5 else 2
+                androidx.compose.material3.FilterChip(v.yearSpan == s, { vm.updateVehicle(v.copy(yearSpan = s)) },
+                    label = { Text(if (s == 0) "Auto (±$auto)" else "±$s J.") })
+            }
+        }
+        Text(
+            (if (v.regYear > 0) "Vergleich mit EZ ${v.regYear - v.effYearSpan()}–${v.regYear + v.effYearSpan()}. " else "") +
+                (if (v.isClassic) "Oldtimer: km-Stand zählt weniger (±60 %). " else "") +
+                "Für seltene Fahrzeuge/Oldtimer größere Spanne wählen – das Alter wird im Preis herausgerechnet. Nach Änderung neu sammeln.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

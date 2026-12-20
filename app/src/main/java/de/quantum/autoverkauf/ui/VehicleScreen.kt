@@ -124,7 +124,7 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
                 features = feats,
                 defects = defects.lines().map { it.trim() }.filter { it.isNotEmpty() },
                 notes = notes.trim(),
-                homeZip = vm.vehicle.homeZip, radiusKm = vm.vehicle.radiusKm
+                homeZip = vm.vehicle.homeZip, radiusKm = vm.vehicle.radiusKm, yearSpan = vm.vehicle.yearSpan
             )
         )
     }

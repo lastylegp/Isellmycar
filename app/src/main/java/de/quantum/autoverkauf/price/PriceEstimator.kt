@@ -36,9 +36,9 @@ object PriceEstimator {
             if (distKm == null && l.checked && l.zip.isBlank()) return false
         }
         if (l.price <= 0 || l.km <= 0 || l.regYear <= 0) return false
-        if (v.regYear > 0 && abs(l.regYear - v.regYear) > 2) return false
+        if (v.regYear > 0 && abs(l.regYear - v.regYear) > v.effYearSpan()) return false
         if (v.mileageKm > 0) {
-            val tol = max(30_000.0, v.mileageKm * 0.4)
+            val tol = v.kmTol(search = false)
             if (abs(l.km - v.mileageKm) > tol) return false
         }
         if (v.powerKw > 0 && l.kw > 0 && abs(l.kw - v.powerKw) > max(10.0, v.powerKw * 0.15)) return false

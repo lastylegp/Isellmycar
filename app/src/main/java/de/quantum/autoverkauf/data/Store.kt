@@ -83,7 +83,7 @@ class Store(ctx: Context) {
         .put("fuel", v.fuel.name).put("gear", v.gear.name).put("cond", v.condition.name)
         .put("hu", v.huMonths).put("owners", v.owners)
         .put("features", JSONArray(v.features.toList())).put("defects", JSONArray(v.defects))
-        .put("notes", v.notes).put("zip", v.homeZip).put("radius", v.radiusKm)
+        .put("notes", v.notes).put("zip", v.homeZip).put("radius", v.radiusKm).put("yspan", v.yearSpan)
 
     private fun vehicleFromJson(o: JSONObject): Vehicle {
         fun arr(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
@@ -96,7 +96,7 @@ class Store(ctx: Context) {
             condition = runCatching { Condition.valueOf(o.optString("cond")) }.getOrDefault(Condition.GUT),
             huMonths = o.optInt("hu", 24), owners = o.optInt("owners"),
             features = arr("features").toSet(), defects = arr("defects"), notes = o.optString("notes"),
-            homeZip = o.optString("zip"), radiusKm = o.optInt("radius")
+            homeZip = o.optString("zip"), radiusKm = o.optInt("radius"), yearSpan = o.optInt("yspan")
         )
     }
 }

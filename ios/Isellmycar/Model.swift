@@ -84,13 +84,15 @@ struct Vehicle: Codable, Equatable {
     var notes = ""
     var homeZip = ""
     var radiusKm = 0
+    /// EZ-Spanne ± Jahre; nil/0 = automatisch (±2, ab 25 Jahren ±5). Optional -> alte Speicherstände bleiben lesbar
+    var yearSpan: Int? = nil
 
     var ageYears: Double { Isellmycar.ageYears(month: regMonth, year: regYear) }
     func missingFields() -> [String] {
         var m: [String] = []
         if make.trimmed.isEmpty { m.append("Marke") }
         if model.trimmed.isEmpty { m.append("Modell") }
-        if regYear <= 1950 { m.append("Erstzulassung") }
+        if regYear <= 1900 { m.append("Erstzulassung") }
         if mileageKm <= 0 { m.append("km-Stand") }
         return m
     }
@@ -101,6 +103,13 @@ struct Vehicle: Codable, Equatable {
         return (1...12).contains(regMonth) ? String(format: "%02d/%d", regMonth, regYear) : "\(regYear)"
     }
     var ps: Int { Int(Double(powerKw) * 1.35962) }
+    var isClassic: Bool { ageYears >= 30 }
+    var autoYearSpan: Int { ageYears >= 25 ? 5 : 2 }
+    var effYearSpan: Int { (yearSpan ?? 0) > 0 ? yearSpan! : autoYearSpan }
+    var searchYearSpan: Int { (yearSpan ?? 0) == 0 && effYearSpan == 2 ? 1 : effYearSpan }
+    func kmTol(search: Bool) -> Double {
+        isClassic ? max(50_000, Double(mileageKm) * (search ? 0.55 : 0.6)) : max(30_000, Double(mileageKm) * (search ? 0.35 : 0.4))
+    }
 }
 
 struct Listing: Codable, Identifiable, Equatable {

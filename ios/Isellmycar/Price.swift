@@ -74,9 +74,9 @@ enum SearchUrls {
             q.append(.init(name: "rd", value: "\(v.radiusKm)"))
             q.append(.init(name: "cn", value: "DE"))
         }
-        if v.regYear > 0 { q.append(.init(name: "fr", value: "\(v.regYear - 1):\(v.regYear + 1)")) }
+        if v.regYear > 0 { q.append(.init(name: "fr", value: "\(v.regYear - v.searchYearSpan):\(v.regYear + v.searchYearSpan)")) }
         if v.mileageKm > 0 {
-            let tol = max(30_000.0, Double(v.mileageKm) * 0.35)
+            let tol = v.kmTol(search: true)
             q.append(.init(name: "ml", value: "\(max(0, Int(Double(v.mileageKm) - tol))):\(Int(Double(v.mileageKm) + tol))"))
         }
         if v.powerKw > 0 { q.append(.init(name: "pw", value: "\(Int(Double(v.powerKw) * 0.9)):\(Int(Double(v.powerKw) * 1.1))")) }
@@ -101,10 +101,10 @@ enum SearchUrls {
             }
         }
         if v.regYear > 0 {
-            q.append(.init(name: "fregfrom", value: "\(v.regYear - 1)")); q.append(.init(name: "fregto", value: "\(v.regYear + 1)"))
+            q.append(.init(name: "fregfrom", value: "\(v.regYear - v.searchYearSpan)")); q.append(.init(name: "fregto", value: "\(v.regYear + v.searchYearSpan)"))
         }
         if v.mileageKm > 0 {
-            let tol = max(30_000.0, Double(v.mileageKm) * 0.35)
+            let tol = v.kmTol(search: true)
             q.append(.init(name: "kmfrom", value: "\(max(0, Int(Double(v.mileageKm) - tol)))"))
             q.append(.init(name: "kmto", value: "\(Int(Double(v.mileageKm) + tol))"))
         }
@@ -307,8 +307,8 @@ enum PriceEstimator {
             if dist == nil && l.checked && l.zip.isEmpty { return false }
         }
         if l.price <= 0 || l.km <= 0 || l.regYear <= 0 { return false }
-        if v.regYear > 0 && abs(l.regYear - v.regYear) > 2 { return false }
-        if v.mileageKm > 0 && Double(abs(l.km - v.mileageKm)) > max(30_000, Double(v.mileageKm) * 0.4) { return false }
+        if v.regYear > 0 && abs(l.regYear - v.regYear) > v.effYearSpan { return false }
+        if v.mileageKm > 0 && Double(abs(l.km - v.mileageKm)) > v.kmTol(search: false) { return false }
         if v.powerKw > 0 && l.kw > 0 && Double(abs(l.kw - v.powerKw)) > max(10, Double(v.powerKw) * 0.15) { return false }
         if !v.model.trimmed.isEmpty && !l.title.isEmpty {
             let token = SearchUrls.modelSlug(v.model).filter { $0.isLetter || $0.isNumber }.lowercased()
