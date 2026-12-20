@@ -38,7 +38,9 @@ object ListingParser {
     var t=parts.join('\n');
     var key=h||t;
     if(seen.has(key)) return; seen.add(key);
-    out.push({t:t, h:h, n:hd?hd.innerText:''});
+    var im=box.querySelector('img')||card.querySelector('img'), is='';
+    if(im){ is=im.currentSrc||im.src||im.getAttribute('data-src')||''; if(is.indexOf('data:')===0) is=''; }
+    out.push({t:t, h:h, n:hd?hd.innerText:'', i:is});
   });
   return JSON.stringify(out);
 })()
@@ -74,17 +76,19 @@ object ListingParser {
 
     private fun num(s: String) = s.filter { it.isDigit() }.toIntOrNull() ?: 0
 
-    fun decodeJsResult(raw: String?): List<Triple<String, String, String>> {
+    data class Raw(val text: String, val href: String, val heading: String, val img: String)
+
+    fun decodeJsResult(raw: String?): List<Raw> {
         if (raw.isNullOrBlank() || raw == "null") return emptyList()
         val s = JSONTokener(raw).nextValue() as? String ?: return emptyList()
         val a = JSONArray(s)
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
-            Triple(o.optString("t"), o.optString("h"), o.optString("n"))
+            Raw(o.optString("t"), o.optString("h"), o.optString("n"), o.optString("i"))
         }
     }
 
-    fun parseCard(source: String, text: String, href: String, heading: String): Listing? {
+    fun parseCard(source: String, text: String, href: String, heading: String, img: String = ""): Listing? {
         val t0 = text.replace('\u00A0', ' ')
         // EZ zuerst finden und herausschneiden, damit "10/201286.700 km" nicht als km gelesen wird
         val ez = ezRe.find(t0)
@@ -109,9 +113,10 @@ object ListingParser {
         val kw = kwRe.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val title = heading.ifBlank { t.lineSequence().map { it.trim() }.firstOrNull { it.length > 3 && !it.contains('€') } ?: "" }
             .take(120)
-        return Listing(source, title, price, km, month, year, kw, href, Equipment.detect("$heading\n$t0"))
+        return Listing(source, title, price, km, month, year, kw, href, Equipment.detect("$heading\n$t0"),
+            img.takeIf { it.startsWith("http") } ?: "")
     }
 
     fun parse(source: String, raw: String?): List<Listing> =
-        decodeJsResult(raw).mapNotNull { (t, h, n) -> parseCard(source, t, h, n) }
+        decodeJsResult(raw).mapNotNull { r -> parseCard(source, r.text, r.href, r.heading, r.img) }
 }

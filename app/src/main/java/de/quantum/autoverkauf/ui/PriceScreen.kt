@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,7 +49,7 @@ import de.quantum.autoverkauf.price.Portal
 import de.quantum.autoverkauf.price.PriceEstimator
 
 @Composable
-fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Unit) {
+fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Unit, openListing: (Listing) -> Unit) {
     val ctx = LocalContext.current
     val v = vm.vehicle
     val n = vm.listings.size
@@ -73,7 +74,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                 SectionCard("Vergleichsangebote sammeln") {
                     Text(
                         "Öffnet die Portalsuche mit deinen Daten. Dort ggf. Cookie-Banner bestätigen und Filter nachschärfen, " +
-                                "dann „Seite übernehmen“ oder „Auto“ (blättert bis zu 5 Seiten).",
+                                "dann „Seite übernehmen“ oder „Auto“ (blättert bis zu 8 Seiten – mehr Angebote = genauere Ausstattungswerte).",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(8.dp))
@@ -96,8 +97,13 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
             }
             if (comps.isNotEmpty()) {
                 item { Text("Vergleichbare Angebote (${comps.size})", style = MaterialTheme.typography.titleSmall) }
+                item {
+                    Text("Antippen öffnet das Inserat – so kannst du Zustand und Ausstattung selbst vergleichen.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 items(comps, key = { it.key }) { l -> ListingRow(l) {
-                    if (l.url.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url))) }
+                    if (l.url.isNotBlank()) openListing(l)
+                    else android.widget.Toast.makeText(ctx, "Für dieses Angebot wurde kein Link erkannt.", android.widget.Toast.LENGTH_SHORT).show()
                 } }
             }
             item {
@@ -145,10 +151,14 @@ private fun EstimateCard(e: Estimate, ownKm: Int, hasFeatures: Boolean) {
             if (!hasFeatures) Text("Keine Ausstattung eingetragen – trag sie unter Fahrzeugdaten ein, sie fließt in den Preis ein.",
                 style = MaterialTheme.typography.bodyMedium)
             else {
-                e.equipDetails.forEach { (f, eur) -> KV(f, "+ " + fmtEuro(eur)) }
+                e.equipDetails.forEach { l ->
+                    KV(l.name + if (l.market) "  · Markt (${l.n})" else "  · Richtwert",
+                        (if (l.euro >= 0) "+ " else "− ") + fmtEuro(kotlin.math.abs(l.euro)))
+                }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 KV("Ausstattung gesamt", "+ ${fmtEuro(e.equipEuro)} (%.1f %%)".format(e.equipOwn * 100))
-                Text("Aufschläge sind prozentual – bei günstigen Autos fallen sie entsprechend klein aus.",
+                Text("„Markt“ = aus den gesammelten Angeboten mit/ohne Merkmal berechnet (Zahl = Angebote mit Merkmal). " +
+                        "„Richtwert“ = noch zu wenig Angebote; je mehr du sammelst, desto mehr zählt der Markt.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Vergleichsangebote: Ø %.1f %% Ausstattungswert erkannt – wird herausgerechnet.".format(e.equipAvg * 100),
@@ -219,21 +229,29 @@ private fun ScatterChart(e: Estimate, ownKm: Int) {
 @Composable
 private fun ListingRow(l: Listing, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
-        Row {
-            Text(l.title.ifBlank { "(ohne Titel)" }, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-            Text(fmtEuro(l.price), fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            NetImage(l.image, Modifier.width(96.dp).height(72.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(l.title.ifBlank { "(ohne Titel)" }, maxLines = 2, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Text(fmtEuro(l.price), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary)
+                Text(
+                    listOfNotNull(
+                        if (l.regYear > 0) "EZ " + (if (l.regMonth > 0) "%02d/".format(l.regMonth) else "") + l.regYear else null,
+                        fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (l.features.isNotEmpty()) Text(
+                    l.features.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary, maxLines = 1
+                )
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp))
         }
-        Text(
-            listOfNotNull(
-                if (l.regYear > 0) "EZ " + (if (l.regMonth > 0) "%02d/".format(l.regMonth) else "") + l.regYear else null,
-                fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (l.features.isNotEmpty()) Text(
-            l.features.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.secondary, maxLines = 1
-        )
         HorizontalDivider(Modifier.padding(top = 8.dp))
     }
 }

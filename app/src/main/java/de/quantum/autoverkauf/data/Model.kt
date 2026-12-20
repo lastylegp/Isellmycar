@@ -68,7 +68,8 @@ data class Listing(
     val regYear: Int,
     val kw: Int,
     val url: String,
-    val features: Set<String> = emptySet()
+    val features: Set<String> = emptySet(),
+    val image: String = ""
 ) {
     val ageYears get() = ageYears(regMonth, regYear)
     val key get() = if (url.isNotBlank()) url.substringBefore('?').substringBefore('#') else "$source|$price|$km|$regMonth/$regYear"

@@ -21,8 +21,11 @@ data class Estimate(
     val equipOwn: Double,          // Ausstattungsaufschlag eigenes Auto (wirksam)
     val equipAvg: Double,          // Ø erkannter Aufschlag der Vergleichsangebote
     val equipEuro: Int,            // Effekt der Ausstattung in €
-    val equipDetails: List<Pair<String, Int>> // Merkmal -> € (eigenes Auto)
+    val equipDetails: List<EquipLine>  // eigenes Auto: Merkmal -> €
 )
+
+/** Wert eines Ausstattungsmerkmals. n = Angebote mit dem Merkmal; market = Wert aus Marktdaten abgeleitet. */
+data class EquipLine(val name: String, val euro: Int, val pct: Double, val market: Boolean, val n: Int)
 
 object PriceEstimator {
 
@@ -90,21 +93,40 @@ object PriceEstimator {
         val used = comps.filter { it.price >= q1 - 1.5 * iqr && it.price <= q3 + 1.5 * iqr }
         if (used.size < 3) return null
         val up = used.map { it.price }.sorted()
-        // Ausstattung herausrechnen: Preise auf Grundausstattung normieren
-        val norm = used.map { it.copy(price = (it.price / (1.0 + Equipment.premium(it.features))).roundToInt()) }
-        val np = norm.map { it.price }.sorted()
-        val equipAvg = used.map { Equipment.premium(it.features) }.average()
-        // Inseratstexte zeigen nur Highlights -> eigene Ausstattung nur zu 70 % ansetzen (Erkennungslücke ausgleichen)
-        val ownRaw = Equipment.premium(v.features)
-
         val vKm = if (v.mileageKm > 0) v.mileageKm else used.map { it.km }.average().toInt()
         val vAge = if (v.regYear > 0) v.ageYears else used.map { it.ageYears }.average()
+
+        // --- Ausstattungswerte aus dem Markt lernen -------------------------------------------
+        // 1) Grundmodell nur km+Alter -> erwarteter Preis je Angebot, 2) Verhältnis Ist/Erwartet,
+        // 3) Median-Verhältnis MIT vs OHNE Merkmal = Marktaufschlag. Wenige Daten -> Richtwert (Shrinkage).
+        val c0 = if (used.size >= 8) ols(used)?.takeIf { it[1] <= 0 && it[2] <= 0 } else null
+        val med = pct(up, 0.5)
+        val ratio = used.associateWith { l ->
+            val exp = c0?.let { it[0] + it[1] * l.km / 10_000.0 + it[2] * l.ageYears } ?: med
+            l.price / exp.coerceAtLeast(1.0)
+        }
+        fun median(xs: List<Double>) = xs.sorted().let { if (it.isEmpty()) 1.0 else it[it.size / 2] }
+        val effect = Equipment.table.mapValues { (name, prior) ->
+            val with = used.filter { name in it.features }
+            val without = used.filter { name !in it.features }
+            if (with.size >= 3 && without.size >= 3) {
+                val e = (median(with.map { ratio[it]!! }) / median(without.map { ratio[it]!! }) - 1.0).coerceIn(-0.05, 0.20)
+                val w = with.size / (with.size + 5.0)
+                Triple(w * e + (1 - w) * prior.first * 0.7, true, with.size)
+            } else Triple(prior.first * 0.7, false, with.size)
+        }
+        fun prem(fs: Set<String>) = fs.sumOf { effect[it]?.first ?: 0.0 }.coerceIn(-0.10, 0.30)
+
+        // Ausstattung herausrechnen: alle Angebote auf Grundausstattung normieren
+        val norm = used.map { it.copy(price = (it.price / (1.0 + prem(it.features))).roundToInt()) }
+        val np = norm.map { it.price }.sorted()
+        val equipAvg = used.map { prem(it.features) }.average()
+        val ownEq = prem(v.features)
 
         var est: Double? = null
         var method = ""
         var b10k: Int? = null
         var bYear: Int? = null
-        val ownEq = ownRaw * 0.7
         if (norm.size >= 8) {
             val c = ols(norm)
             if (c != null && c[1] <= 0 && c[2] <= 0) {
@@ -137,8 +159,9 @@ object PriceEstimator {
             round100(pct(up, 0.25)), round100(pct(up, 0.5)), round100(pct(up, 0.75)),
             method, b10k, bYear, askPct,
             ownEq, equipAvg, round10(base * ownEq),
-            v.features.mapNotNull { f -> Equipment.table[f]?.let { f to round10(base * it.first * 0.7) } }
-                .sortedByDescending { it.second }
+            v.features.mapNotNull { name ->
+                effect[name]?.let { (e, market, n) -> EquipLine(name, round10(base * e), e, market, n) }
+            }.sortedByDescending { it.euro }
         )
     }
 }

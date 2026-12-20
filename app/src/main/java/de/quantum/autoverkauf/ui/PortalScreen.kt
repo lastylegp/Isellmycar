@@ -131,7 +131,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
                     val (found, added) = collectPage()
                     pages++; total += added
                     status = "Seite $pages: $found erkannt, $added neu …"
-                    if (found == 0 || pages >= 5) break
+                    if (found == 0 || pages >= 8) break
                     if (eval(ListingParser.NEXT_JS)?.contains("ok") != true) break
                     delay(1500)
                     var waited = 0
@@ -153,7 +153,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (job == null) {
                         Button(onClick = { single() }) { Text("Seite übernehmen") }
-                        OutlinedButton(onClick = { auto() }) { Text("Auto (5 Seiten)") }
+                        OutlinedButton(onClick = { auto() }) { Text("Auto (8 Seiten)") }
                     } else {
                         OutlinedButton(onClick = { job?.cancel(); job = null; status = "Abgebrochen." }) { Text("Stopp") }
                     }

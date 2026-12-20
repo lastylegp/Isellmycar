@@ -3,6 +3,7 @@ package de.quantum.autoverkauf
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import de.quantum.autoverkauf.ui.AdTextScreen
 import de.quantum.autoverkauf.ui.AppTheme
 import de.quantum.autoverkauf.ui.BatchImportScreen
 import de.quantum.autoverkauf.ui.ListingPreviewScreen
+import de.quantum.autoverkauf.ui.ListingViewScreen
 import de.quantum.autoverkauf.ui.CameraScreen
 import de.quantum.autoverkauf.ui.HomeScreen
 import de.quantum.autoverkauf.ui.PortalScreen
@@ -68,7 +70,20 @@ fun AppNav() {
                 onBack = back
             )
         }
-        composable("price") { PriceScreen(vm, back) { p -> nav.navigate("portal/${p.name}") } }
+        composable("price") {
+            PriceScreen(vm, back,
+                openPortal = { p -> nav.navigate("portal/${p.name}") },
+                openListing = { l -> nav.navigate("listing?u=${Uri.encode(l.url)}&t=${Uri.encode(l.title)}") })
+        }
+        composable(
+            "listing?u={u}&t={t}",
+            arguments = listOf(
+                navArgument("u") { type = NavType.StringType; defaultValue = "" },
+                navArgument("t") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { e ->
+            ListingViewScreen(e.arguments?.getString("u") ?: "", e.arguments?.getString("t") ?: "", back)
+        }
         composable("portal/{p}") { e ->
             val p = runCatching { Portal.valueOf(e.arguments?.getString("p") ?: "") }.getOrDefault(Portal.AS24)
             PortalScreen(vm, p, back)
