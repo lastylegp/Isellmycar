@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: xcode-27   # GitHub-Image mit Xcode 27 / iOS-27-SDK
     timeout-minutes: 40
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -33,8 +33,8 @@ jobs:
           ls -d /Applications/Xcode*.app
           X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|rc" | sort -V | tail -1)
           [ -n "$X" ] || X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          [ -n "$X" ] || { echo "::error::Kein Xcode 27.x auf dem Runner"; exit 1; }
-          sudo xcode-select -s "$X"
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version | grep -q "Xcode 27" || { echo "::error::Kein Xcode 27.x auf dem Runner"; exit 1; }
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
