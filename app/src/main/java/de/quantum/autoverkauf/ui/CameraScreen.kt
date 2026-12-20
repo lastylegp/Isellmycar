@@ -18,6 +18,7 @@ import android.view.Surface
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -28,9 +29,10 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +54,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +69,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,12 +80,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +95,8 @@ import de.quantum.autoverkauf.AppViewModel
 import de.quantum.autoverkauf.data.Guide
 import de.quantum.autoverkauf.data.Shot
 import de.quantum.autoverkauf.photo.PhotoQuality
-import de.quantum.autoverkauf.photo.loadBitmap
+import de.quantum.autoverkauf.photo.saveJpeg
+import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,7 +158,7 @@ private fun rememberTilt(): State<Float> {
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun CameraScreen(vm: AppViewModel, startId: String, onBack: () -> Unit) {
+fun CameraScreen(vm: AppViewModel, startId: String, editMode: Boolean, pickMode: Boolean, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val activity = remember(ctx) { ctx.findActivity() }
@@ -193,6 +196,30 @@ fun CameraScreen(vm: AppViewModel, startId: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var showTip by remember { mutableStateOf(true) }
     var review by remember { mutableStateOf<Review?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val f = File(ctx.cacheDir, "imp_${System.currentTimeMillis()}.jpg")
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } } != null
+                }.getOrDefault(false)
+            }
+            if (!ok) { Toast.makeText(ctx, "Bild konnte nicht geladen werden.", Toast.LENGTH_LONG).show(); return@launch }
+            val w = withContext(Dispatchers.IO) { PhotoQuality.analyze(f, null, false) }
+            review = Review(f, w)
+        }
+    }
+    fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    LaunchedEffect(Unit) {
+        val orig = vm.origFile(startId)
+        if (editMode && orig.exists()) {
+            val f = File(ctx.cacheDir, "edit_${System.currentTimeMillis()}.jpg")
+            withContext(Dispatchers.IO) { orig.copyTo(f, overwrite = true) }
+            review = Review(f, vm.warnings[startId] ?: emptyList())
+        } else if (pickMode) pick()
+    }
 
     LaunchedEffect(granted) {
         if (!granted) return@LaunchedEffect
@@ -261,12 +288,14 @@ fun CameraScreen(vm: AppViewModel, startId: String, onBack: () -> Unit) {
         val r = review
         if (r != null) {
             ReviewPane(
-                r, shot,
+                vm, r, shot,
                 hasNext = vm.nextMissing(currentId) != null,
                 onRetake = { r.file.delete(); review = null },
-                onAccept = { next ->
-                    vm.savePhoto(currentId, r.file, r.warnings)
-                    r.file.delete()
+                onAccept = { next, processed ->
+                    val out = File(ctx.cacheDir, "out_${System.currentTimeMillis()}.jpg")
+                    if (processed != null) saveJpeg(processed, out) else r.file.copyTo(out, overwrite = true)
+                    vm.savePhoto(currentId, out, r.file, r.warnings)
+                    out.delete(); r.file.delete()
                     review = null
                     val n = if (next) vm.nextMissing(currentId) else null
                     if (n != null) { currentId = n.id; showTip = true } else onBack()
@@ -308,6 +337,7 @@ fun CameraScreen(vm: AppViewModel, startId: String, onBack: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         IconButton(onClick = onBack) { Icon(Icons.Default.Close, "Schließen", tint = Color.White) }
+                        TextButton(onClick = { pick() }) { Text("Galerie", color = Color.White) }
                         Shutter(busy) { capture() }
                         IconButton(onClick = { showTip = !showTip }) { Icon(Icons.Default.Info, "Tipp", tint = Color.White) }
                     }
@@ -323,6 +353,7 @@ fun CameraScreen(vm: AppViewModel, startId: String, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onBack) { Icon(Icons.Default.Close, "Schließen", tint = Color.White) }
+                        TextButton(onClick = { pick() }) { Text("Galerie", color = Color.White) }
                         Shutter(busy) { capture() }
                         IconButton(onClick = { showTip = !showTip }) { Icon(Icons.Default.Info, "Tipp", tint = Color.White) }
                     }
@@ -383,24 +414,64 @@ private fun GuideOverlay(guide: Guide, tilt: Float, showLevel: Boolean, modifier
 }
 
 @Composable
-private fun ReviewPane(r: Review, shot: Shot, hasNext: Boolean, onRetake: () -> Unit, onAccept: (Boolean) -> Unit) {
-    val bmp by produceState<ImageBitmap?>(null, r.file) {
-        value = withContext(Dispatchers.IO) { loadBitmap(r.file, 1600)?.asImageBitmap() }
+private fun ReviewPane(
+    vm: AppViewModel, r: Review, shot: Shot, hasNext: Boolean,
+    onRetake: () -> Unit, onAccept: (Boolean, Bitmap?) -> Unit
+) {
+    val st = rememberAnonState(vm, r.file, shot.guide.isCar())
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    fun accept(next: Boolean) {
+        if (working) return
+        working = true
+        scope.launch {
+            val out = st.render(vm)
+            onAccept(next, out)
+            out?.recycle()
+            working = false
+        }
     }
-    Box(Modifier.fillMaxSize()) {
-        bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000))
-                .systemBarsPadding().padding(12.dp)
-        ) {
+
+    val panel: @Composable (Modifier) -> Unit = { m ->
+        Column(m.background(Color(0xE6000000)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(shot.title, color = Color.White, fontWeight = FontWeight.Bold)
-            if (r.warnings.isEmpty()) Text("✓ Belichtung, Schärfe und Ausrichtung ok", color = Color(0xFF00E676))
-            else r.warnings.forEach { Text("⚠ $it", color = Color(0xFFFFB74D)) }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRetake) { Text("Wiederholen", color = Color.White) }
-                Button(onClick = { onAccept(false) }) { Text("Übernehmen") }
-                if (hasNext) Button(onClick = { onAccept(true) }) { Text("Übernehmen & nächstes") }
+            if (r.warnings.isEmpty()) Text("✓ Belichtung, Schärfe, Ausrichtung ok", color = Color(0xFF00E676),
+                style = MaterialTheme.typography.bodySmall)
+            else r.warnings.forEach { Text("⚠ $it", color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
+            Text(
+                if (st.detecting) "Suche Kennzeichen, Umweltplakette, Fremdfahrzeuge …" else st.summary(),
+                color = Color.White, style = MaterialTheme.typography.bodySmall
+            )
+            Text("● Kennzeichen  ● Plakette  ● Fremdfahrzeug  ● Manuell",
+                color = Color(0xFFBDBDBD), style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(st.drawMode, { st.drawMode = !st.drawMode; st.preview = null },
+                    label = { Text("Bereich markieren") })
+                FilterChip(st.preview != null, {
+                    if (st.preview != null) st.preview = null
+                    else scope.launch { st.preview = st.render(vm)?.asImageBitmap() }
+                }, label = { Text("Vorschau") })
             }
+            if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = onRetake, enabled = !working) { Text("Verwerfen", color = Color.White) }
+                Button(onClick = { accept(false) }, enabled = !working && !st.detecting) { Text("Übernehmen") }
+            }
+            if (hasNext) Button(onClick = { accept(true) }, enabled = !working && !st.detecting) { Text("Übernehmen & nächstes") }
+        }
+    }
+
+    if (landscape) {
+        Row(Modifier.fillMaxSize().systemBarsPadding()) {
+            AnonImage(st, Modifier.weight(1f).fillMaxHeight())
+            panel(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
+        }
+    } else {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            AnonImage(st, Modifier.weight(1f).fillMaxWidth())
+            panel(Modifier.fillMaxWidth())
         }
     }
 }

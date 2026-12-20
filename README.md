@@ -38,3 +38,18 @@ Android Studio öffnen → Sync → Run. Oder: `./gradlew assembleDebug`
 - Captchas / Cookie-Banner löst der Nutzer selbst im sichtbaren WebView.
 - Die AGB von mobile.de/AutoScout24 untersagen automatisiertes Auslesen. Für den Eigengebrauch unkritisch,
   für eine Play-Store-Veröffentlichung vorher klären.
+
+## Anonymisierung (on-device)
+
+Nach jeder Aufnahme bzw. jedem Galerie-Import:
+- **Kennzeichen**: ML Kit Texterkennung + DE/EU-Kennzeichenmuster, Fallback: helles Rechteck mit Text im unteren Fahrzeugbereich → stark verpixelt/weichgezeichnet
+- **Umweltplakette**: runde grüne Fläche im oberen Fahrzeugbereich → verpixelt
+- **Fremdfahrzeuge**: MediaPipe-Objekterkennung (EfficientDet-Lite2); alles außer dem Hauptfahrzeug wird aus der Umgebung aufgefüllt, das eigene Auto bleibt unberührt
+- Jeder Bereich per Antippen an/aus, eigene Bereiche aufziehbar, Vorschau vor dem Übernehmen
+- Original wird privat aufbewahrt (`filesDir/originals`) → später erneut bearbeitbar; geteilt wird nur die bearbeitete Version (ohne EXIF/GPS)
+
+Das Modell `efficientdet_lite2.tflite` lädt Gradle beim ersten Build automatisch nach `app/src/main/assets/`.
+
+## Galerie-Import
+
+In der Foto-Liste „Galerie“ bei jedem Motiv bzw. in der Kamera. Importierte Bilder laufen durch dieselbe Prüfung + Anonymisierung.

@@ -6,7 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import de.quantum.autoverkauf.price.Portal
@@ -35,8 +37,26 @@ fun AppNav() {
     NavHost(nav, startDestination = "home") {
         composable("home") { HomeScreen(vm) { nav.navigate(it) } }
         composable("vehicle") { VehicleScreen(vm, back) }
-        composable("shots") { ShotListScreen(vm, back) { id -> nav.navigate("camera/$id") } }
-        composable("camera/{id}") { e -> CameraScreen(vm, e.arguments?.getString("id") ?: "front34l", back) }
+        composable("shots") {
+            ShotListScreen(vm, back,
+                onShot = { id -> nav.navigate("camera/$id") },
+                onEdit = { id -> nav.navigate("camera/$id?edit=true") },
+                onPick = { id -> nav.navigate("camera/$id?pick=true") })
+        }
+        composable(
+            "camera/{id}?edit={edit}&pick={pick}",
+            arguments = listOf(
+                navArgument("edit") { type = NavType.BoolType; defaultValue = false },
+                navArgument("pick") { type = NavType.BoolType; defaultValue = false }
+            )
+        ) { e ->
+            CameraScreen(
+                vm, e.arguments?.getString("id") ?: "front34l",
+                editMode = e.arguments?.getBoolean("edit") ?: false,
+                pickMode = e.arguments?.getBoolean("pick") ?: false,
+                onBack = back
+            )
+        }
         composable("price") { PriceScreen(vm, back) { p -> nav.navigate("portal/${p.name}") } }
         composable("portal/{p}") { e ->
             val p = runCatching { Portal.valueOf(e.arguments?.getString("p") ?: "") }.getOrDefault(Portal.AS24)

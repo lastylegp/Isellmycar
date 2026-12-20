@@ -13,6 +13,7 @@ import de.quantum.autoverkauf.data.Shot
 import de.quantum.autoverkauf.data.ShotCatalog
 import de.quantum.autoverkauf.data.Store
 import de.quantum.autoverkauf.data.Vehicle
+import de.quantum.autoverkauf.photo.Anonymizer
 import de.quantum.autoverkauf.price.Estimate
 import de.quantum.autoverkauf.price.PriceEstimator
 import java.io.File
@@ -20,6 +21,10 @@ import java.io.File
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     private val photoDir = File(app.filesDir, "photos").apply { mkdirs() }
+    private val origDir = File(app.filesDir, "originals").apply { mkdirs() }
+
+    /** On-device Erkennung (Kennzeichen, Plakette, Fremdfahrzeuge). Lazy, da Modell-Init etwas dauert. */
+    val anonymizer by lazy { Anonymizer(app) }
 
     var vehicle by mutableStateOf(store.loadVehicle())
         private set
@@ -44,8 +49,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return photoFile(id).exists()
     }
 
-    fun savePhoto(id: String, tmp: File, w: List<String>) {
-        tmp.copyTo(photoFile(id), overwrite = true)
+    /** Unbearbeitetes Original (für erneutes Bearbeiten). Liegt außerhalb von photos/ und wird nie geteilt. */
+    fun origFile(id: String) = File(origDir, "$id.jpg")
+
+    fun savePhoto(id: String, processed: File, original: File?, w: List<String>) {
+        processed.copyTo(photoFile(id), overwrite = true)
+        if (original != null && original != processed) original.copyTo(origFile(id), overwrite = true)
         warnings = warnings + (id to w)
         store.saveWarnings(warnings)
         photoVersion++
@@ -53,6 +62,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePhoto(id: String) {
         photoFile(id).delete()
+        origFile(id).delete()
         warnings = warnings - id
         store.saveWarnings(warnings)
         photoVersion++

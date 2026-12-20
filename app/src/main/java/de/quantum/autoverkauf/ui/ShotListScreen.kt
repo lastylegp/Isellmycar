@@ -39,7 +39,10 @@ import de.quantum.autoverkauf.AppViewModel
 import de.quantum.autoverkauf.data.ShotCatalog
 
 @Composable
-fun ShotListScreen(vm: AppViewModel, onBack: () -> Unit, onShot: (String) -> Unit) {
+fun ShotListScreen(
+    vm: AppViewModel, onBack: () -> Unit,
+    onShot: (String) -> Unit, onEdit: (String) -> Unit, onPick: (String) -> Unit
+) {
     val ctx = LocalContext.current
     val shots = vm.shots
     val hints = vm.hints()
@@ -87,6 +90,7 @@ fun ShotListScreen(vm: AppViewModel, onBack: () -> Unit, onShot: (String) -> Uni
                             )
                         }
                         when {
+                            !has -> TextButton(onClick = { onPick(s.id) }) { Text("Galerie") }
                             warn -> IconButton(onClick = { deleteId = s.id }) { Icon(Icons.Default.Warning, "Warnung", tint = Color(0xFFE65100)) }
                             has -> IconButton(onClick = { deleteId = s.id }) { Icon(Icons.Default.CheckCircle, "Erledigt", tint = Color(0xFF2E7D32)) }
                         }
@@ -114,7 +118,13 @@ fun ShotListScreen(vm: AppViewModel, onBack: () -> Unit, onShot: (String) -> Uni
             onDismissRequest = { deleteId = null },
             title = { Text(shots.firstOrNull { it.id == id }?.title ?: "Foto") },
             text = { Text(vm.warnings[id]?.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "Foto ist aufgenommen.") },
-            confirmButton = { TextButton({ deleteId = null; onShot(id) }) { Text("Neu aufnehmen") } },
+            confirmButton = {
+                Row {
+                    if (vm.origFile(id).exists()) TextButton({ deleteId = null; onEdit(id) }) { Text("Schwärzen") }
+                    TextButton({ deleteId = null; onPick(id) }) { Text("Galerie") }
+                    TextButton({ deleteId = null; onShot(id) }) { Text("Neu") }
+                }
+            },
             dismissButton = { TextButton({ vm.deletePhoto(id); deleteId = null }) { Text("Löschen") } }
         )
     }
