@@ -89,9 +89,9 @@ object SearchUrls {
             val make = if (v.make.isNotBlank()) makeSlug(v.make) else ""
             val model = if (v.model.isNotBlank()) modelSlug(v.model) else ""
             listOfNotNull(
-                if (make.isNotEmpty() && model.isNotEmpty()) autoscout(v, "/$make/$model") else null,
-                if (make.isNotEmpty()) autoscout(v, "/$make") else null,
-                autoscout(v, ""),
+                if (make.isNotEmpty() && model.isNotEmpty()) autoscout(v, "/$make/$model", home) else null,
+                if (make.isNotEmpty()) autoscout(v, "/$make", home) else null,
+                autoscout(v, "", home),
                 "https://www.autoscout24.de/lst"
             ).distinct()
         }
@@ -99,13 +99,17 @@ object SearchUrls {
 
     fun mobile(v: Vehicle) = candidates(Portal.MOBILE, v).first()
 
-    private fun autoscout(v: Vehicle, path: String): String {
+    private fun autoscout(v: Vehicle, path: String, home: Pair<Double, Double>? = null): String {
         val b = Uri.parse("https://www.autoscout24.de/lst$path").buildUpon()
             .appendQueryParameter("atype", "C")
             .appendQueryParameter("cy", "D")
         if (v.radiusKm > 0 && v.homeZip.length == 5) {
             b.appendQueryParameter("zip", v.homeZip)
             b.appendQueryParameter("zipr", v.radiusKm.toString())
+            home?.let {
+                b.appendQueryParameter("lat", "%.5f".format(java.util.Locale.US, it.first))
+                b.appendQueryParameter("lon", "%.5f".format(java.util.Locale.US, it.second))
+            }
         }
         if (v.regYear > 0) {
             b.appendQueryParameter("fregfrom", (v.regYear - 1).toString())

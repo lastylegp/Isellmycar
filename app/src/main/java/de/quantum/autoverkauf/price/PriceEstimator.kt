@@ -30,7 +30,11 @@ data class EquipLine(val name: String, val euro: Int, val pct: Double, val marke
 object PriceEstimator {
 
     fun isComparable(v: Vehicle, l: Listing, distKm: Double? = null): Boolean {
-        if (v.radiusKm > 0 && distKm != null && distKm > v.radiusKm) return false
+        if (v.radiusKm > 0) {
+            if (distKm != null && distKm > v.radiusKm) return false
+            // geprüft, aber Standort unbekannt -> bei Umkreis nicht mitzählen
+            if (distKm == null && l.checked && l.zip.isBlank()) return false
+        }
         if (l.price <= 0 || l.km <= 0 || l.regYear <= 0) return false
         if (v.regYear > 0 && abs(l.regYear - v.regYear) > 2) return false
         if (v.mileageKm > 0) {

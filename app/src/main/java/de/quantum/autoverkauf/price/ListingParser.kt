@@ -71,9 +71,11 @@ object ListingParser {
     for(var k=0;k<im.length;k++){ var u=im[k].currentSrc||im[k].src; var w=im[k].naturalWidth||im[k].width;
       if(u&&u.indexOf('http')===0&&w>bw&&!/logo|icon|sprite/i.test(u)){ bw=w; big=u; } } }
   var body=(document.body?document.body.innerText:'');
+  var zm=body.match(/DE-(\d{5})\s/)||body.match(/(\d{5})\s+[^\n]{2,60},\s*DE\b/)||body.match(/(?:^|\n)\s*(\d{5})\s+[A-ZÄÖÜ][a-zäöüß]/);
+  var zip=zm?zm[1]:'';
   var cut=body.search(/ähnliche fahrzeuge|ähnliche angebote|das könnte dich|weitere angebote|similar/i);
   if(cut>0) body=body.slice(0,cut);
-  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:(og&&og.content)?og.content:big});
+  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:(og&&og.content)?og.content:big, zip:zip});
 })()
 """
 

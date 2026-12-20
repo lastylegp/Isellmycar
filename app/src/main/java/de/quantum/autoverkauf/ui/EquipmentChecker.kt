@@ -65,7 +65,7 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
         web.evaluateJavascript(js) { if (c.isActive) c.resume(it) }
     }
 
-    val todo = targets.filter { (!it.checked || it.image.isBlank()) && it.url.isNotBlank() }
+    val todo = targets.filter { (!it.checked || it.image.isBlank() || it.zip.isBlank()) && it.url.isNotBlank() }
     LaunchedEffect(trigger, todo.isEmpty()) {
         if (todo.isEmpty()) return@LaunchedEffect
         st.running = true; st.stop = false; st.done = 0; st.total = todo.size
@@ -83,7 +83,8 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
             val text = if (eq.length > 200) eq else o?.optString("body").orEmpty()
             val feats = if (text.isNotBlank()) Equipment.detect(text) + l.features else l.features
             val img = o?.optString("img").orEmpty().takeIf { it.startsWith("http") }
-            vm.replaceListing(l.copy(features = feats, image = img ?: l.image, checked = o != null))
+            val zip = o?.optString("zip").orEmpty().takeIf { it.length == 5 } ?: l.zip
+            vm.replaceListing(l.copy(features = feats, image = img ?: l.image, checked = o != null, zip = zip))
             st.done++
         } } finally {
             st.running = false
