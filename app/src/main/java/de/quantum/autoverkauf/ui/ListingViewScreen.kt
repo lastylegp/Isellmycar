@@ -50,7 +50,7 @@ private val imgCache = LruCache<String, ImageBitmap>(80)
 /** Vorschaubild eines Vergleichsangebots (aus dem Inserat übernommen). */
 @Composable
 fun NetImage(url: String, modifier: Modifier) {
-    val bmp by produceState(imgCache.get(url), url) {
+    val bmp by produceState<ImageBitmap?>(imgCache.get(url), url) {
         if (value == null && url.isNotBlank()) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
