@@ -49,11 +49,40 @@ private val imgCache = LruCache<String, ImageBitmap>(80)
 private val imgErrors = HashMap<String, String>()
 
 /** Normale Chrome-Kennung statt WebView ("; wv", "Version/4.0") – manche Portale verstecken sonst Bilder/Galerien. */
-/** WebView schickt sonst "X-Requested-With: <Paketname>" mit – manche Bild-CDNs blocken das. */
+/**
+ * WebView verrät sich über "X-Requested-With: <Paketname>" und Client Hints ("Android WebView").
+ * Portale blenden dann z. B. Bildergalerien aus -> beides wie Chrome aussehen lassen.
+ */
 fun noRequestedWith(w: WebView) {
     runCatching {
         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
             androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(w.settings, emptySet())
+    }
+    runCatching {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.USER_AGENT_METADATA)) {
+            val major = Regex("Chrome/(\\d+)").find(w.settings.userAgentString)?.groupValues?.get(1) ?: "131"
+            fun bv(b: String, v: String) = androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                .setBrand(b).setMajorVersion(v).setFullVersion("$v.0.0.0").build()
+            val md = androidx.webkit.UserAgentMetadata.Builder()
+                .setBrandVersionList(listOf(bv("Chromium", major), bv("Google Chrome", major), bv("Not_A Brand", "24")))
+                .setMobile(true).setPlatform("Android")
+                .build()
+            androidx.webkit.WebSettingsCompat.setUserAgentMetadata(w.settings, md)
+        }
+    }
+}
+
+/** Inserat in echtem Chrome (Custom Tab) öffnen – Galerie/Bilder wie im Browser, Zurück führt in die App. */
+fun openInCustomTab(ctx: android.content.Context, url: String) {
+    runCatching {
+        androidx.browser.customtabs.CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .setDefaultColorSchemeParams(
+                androidx.browser.customtabs.CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF1565C0.toInt()).build()
+            )
+            .build().launchUrl(ctx, Uri.parse(url))
+    }.onFailure {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 }
 

@@ -23,6 +23,7 @@ import de.quantum.autoverkauf.ui.AppTheme
 import de.quantum.autoverkauf.ui.BatchImportScreen
 import de.quantum.autoverkauf.ui.ListingPreviewScreen
 import de.quantum.autoverkauf.ui.ListingViewScreen
+import de.quantum.autoverkauf.ui.openInCustomTab
 import de.quantum.autoverkauf.ui.CameraScreen
 import de.quantum.autoverkauf.ui.HomeScreen
 import de.quantum.autoverkauf.ui.PortalScreen
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNav() {
     val vm: AppViewModel = viewModel()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
     NavHost(nav, startDestination = "home") {
@@ -73,7 +75,7 @@ fun AppNav() {
         composable("price") {
             PriceScreen(vm, back,
                 openPortal = { p -> nav.navigate("portal/${p.name}") },
-                openListing = { l -> nav.navigate("listing?u=${Uri.encode(l.url)}&t=${Uri.encode(l.title)}") })
+                openListing = { l -> openInCustomTab(ctx, l.url) })
         }
         composable(
             "listing?u={u}&t={t}",
