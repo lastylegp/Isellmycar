@@ -1,0 +1,71 @@
+package de.quantum.autoverkauf.data
+
+import java.time.LocalDate
+
+enum class Fuel(val label: String) {
+    BENZIN("Benzin"), DIESEL("Diesel"), HYBRID_B("Hybrid (Benzin)"), HYBRID_D("Hybrid (Diesel)"),
+    ELEKTRO("Elektro"), LPG("Autogas (LPG)"), CNG("Erdgas (CNG)")
+}
+
+enum class Gear(val label: String) { MANUELL("Schaltgetriebe"), AUTOMATIK("Automatik") }
+
+enum class Condition(val label: String, val factor: Double, val hint: String) {
+    SEHR_GUT("Sehr gut", 1.04, "gepflegt, kaum Gebrauchsspuren"),
+    GUT("Gut", 1.00, "normale, altersgerechte Gebrauchsspuren"),
+    GEBRAUCHT("Gebraucht", 0.93, "deutliche Gebrauchsspuren, kleinere Macken"),
+    MAENGEL("Mit Mängeln", 0.82, "technische Mängel / Reparaturbedarf")
+}
+
+/** Ausstattungsmerkmale, die im Formular angeboten werden. Einige erzeugen eigene Foto-Aufgaben. */
+val FEATURES = listOf(
+    "Navi", "Rückfahrkamera", "Einparkhilfe", "Leder", "Sitzheizung", "Klimaautomatik", "Tempomat",
+    "Xenon/LED", "Panoramadach", "Schiebedach", "Anhängerkupplung", "Standheizung", "Alufelgen",
+    "Winterräder extra", "Sportpaket", "Head-up-Display", "Scheckheft", "Nichtraucher"
+)
+
+fun ageYears(month: Int, year: Int): Double {
+    if (year <= 0) return 0.0
+    val now = LocalDate.now()
+    val m = if (month in 1..12) month else 6
+    return (now.year + (now.monthValue - 0.5) / 12.0) - (year + (m - 0.5) / 12.0)
+}
+
+data class Vehicle(
+    val make: String = "",
+    val model: String = "",
+    val variant: String = "",
+    val regMonth: Int = 0,
+    val regYear: Int = 0,
+    val mileageKm: Int = 0,
+    val powerKw: Int = 0,
+    val fuel: Fuel = Fuel.BENZIN,
+    val gear: Gear = Gear.MANUELL,
+    val condition: Condition = Condition.GUT,
+    val huMonths: Int = 24,
+    val owners: Int = 0,
+    val features: Set<String> = emptySet(),
+    val defects: List<String> = emptyList(),
+    val notes: String = ""
+) {
+    val isBasicComplete get() = make.isNotBlank() && model.isNotBlank() && regYear > 1950 && mileageKm > 0
+    val ageYears get() = ageYears(regMonth, regYear)
+    fun title() = listOf(make, model, variant).filter { it.isNotBlank() }.joinToString(" ")
+    fun regText() = if (regYear > 0) (if (regMonth in 1..12) "%02d/%d".format(regMonth, regYear) else "$regYear") else "–"
+}
+
+data class Listing(
+    val source: String,
+    val title: String,
+    val price: Int,
+    val km: Int,
+    val regMonth: Int,
+    val regYear: Int,
+    val kw: Int,
+    val url: String
+) {
+    val ageYears get() = ageYears(regMonth, regYear)
+    val key get() = if (url.isNotBlank()) url.substringBefore('?').substringBefore('#') else "$source|$price|$km|$regMonth/$regYear"
+}
+
+fun fmtEuro(v: Int) = "%,d €".format(v).replace(',', '.')
+fun fmtKm(v: Int) = "%,d km".format(v).replace(',', '.')

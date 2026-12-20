@@ -1,0 +1,47 @@
+package de.quantum.autoverkauf
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import de.quantum.autoverkauf.price.Portal
+import de.quantum.autoverkauf.ui.AdTextScreen
+import de.quantum.autoverkauf.ui.AppTheme
+import de.quantum.autoverkauf.ui.CameraScreen
+import de.quantum.autoverkauf.ui.HomeScreen
+import de.quantum.autoverkauf.ui.PortalScreen
+import de.quantum.autoverkauf.ui.PriceScreen
+import de.quantum.autoverkauf.ui.ShotListScreen
+import de.quantum.autoverkauf.ui.VehicleScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { AppTheme { AppNav() } }
+    }
+}
+
+@Composable
+fun AppNav() {
+    val vm: AppViewModel = viewModel()
+    val nav = rememberNavController()
+    val back: () -> Unit = { nav.popBackStack() }
+    NavHost(nav, startDestination = "home") {
+        composable("home") { HomeScreen(vm) { nav.navigate(it) } }
+        composable("vehicle") { VehicleScreen(vm, back) }
+        composable("shots") { ShotListScreen(vm, back) { id -> nav.navigate("camera/$id") } }
+        composable("camera/{id}") { e -> CameraScreen(vm, e.arguments?.getString("id") ?: "front34l", back) }
+        composable("price") { PriceScreen(vm, back) { p -> nav.navigate("portal/${p.name}") } }
+        composable("portal/{p}") { e ->
+            val p = runCatching { Portal.valueOf(e.arguments?.getString("p") ?: "") }.getOrDefault(Portal.AS24)
+            PortalScreen(vm, p, back)
+        }
+        composable("ad") { AdTextScreen(vm, back) }
+    }
+}

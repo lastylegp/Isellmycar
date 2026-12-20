@@ -1,0 +1,198 @@
+package de.quantum.autoverkauf.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.quantum.autoverkauf.AppViewModel
+import de.quantum.autoverkauf.data.Listing
+import de.quantum.autoverkauf.data.fmtEuro
+import de.quantum.autoverkauf.data.fmtKm
+import de.quantum.autoverkauf.price.Estimate
+import de.quantum.autoverkauf.price.Portal
+import de.quantum.autoverkauf.price.PriceEstimator
+
+@Composable
+fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Unit) {
+    val ctx = LocalContext.current
+    val v = vm.vehicle
+    val n = vm.listings.size
+    val est = remember(v, n) { vm.estimate() }
+    val comps = remember(v, n) { vm.listings.filter { PriceEstimator.isComparable(v, it) }.sortedBy { it.price } }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Screen("Preis ermitteln", onBack, actions = {
+        IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.Delete, "Liste leeren") }
+    }) { pad ->
+        LazyColumn(
+            Modifier.padding(pad).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+            if (!v.isBasicComplete) item {
+                SectionCard("Fahrzeugdaten fehlen") {
+                    Text("Marke, Modell, EZ und km eintragen – sonst kann nicht sinnvoll verglichen werden.")
+                }
+            }
+            item {
+                SectionCard("Vergleichsangebote sammeln") {
+                    Text(
+                        "Öffnet die Portalsuche mit deinen Daten. Dort ggf. Cookie-Banner bestätigen und Filter nachschärfen, " +
+                                "dann „Seite übernehmen“ oder „Auto“ (blättert bis zu 5 Seiten).",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Portal.entries.forEach { p -> Button(onClick = { openPortal(p) }) { Text(p.label) } }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val bySrc = vm.listings.groupingBy { it.source }.eachCount()
+                    Text(
+                        "Gesammelt: $n (" + Portal.entries.joinToString(", ") { "${it.label} ${bySrc[it.label] ?: 0}" } +
+                                ") – vergleichbar: ${comps.size}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            item {
+                if (est == null) SectionCard("Noch keine Schätzung") {
+                    Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±2 Jahre, km ±40 %, Leistung ±15 %).")
+                } else EstimateCard(est, vm.vehicle.mileageKm)
+            }
+            if (comps.isNotEmpty()) {
+                item { Text("Vergleichbare Angebote (${comps.size})", style = MaterialTheme.typography.titleSmall) }
+                items(comps, key = { it.key }) { l -> ListingRow(l) {
+                    if (l.url.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url))) }
+                } }
+            }
+            item {
+                Text(
+                    "Hinweis: Portalpreise sind Angebotspreise, keine Verkaufspreise – überwiegend von Händlern inkl. " +
+                            "Gewährleistung. Privat wird meist etwas darunter verkauft; das ist im empfohlenen Preis berücksichtigt.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            }
+        }
+    }
+
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Alle $n Angebote löschen?") },
+        text = { Text("Sinnvoll, wenn du Fahrzeugdaten stark geändert hast.") },
+        confirmButton = { TextButton({ vm.clearListings(); confirmClear = false }) { Text("Löschen") } },
+        dismissButton = { TextButton({ confirmClear = false }) { Text("Abbrechen") } }
+    )
+}
+
+@Composable
+private fun EstimateCard(e: Estimate, ownKm: Int) {
+    SectionCard("Preisempfehlung") {
+        Text("Inseratspreis (VB)", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+        Text(fmtEuro(e.askPrice), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        KV("Marktniveau (Angebote, dein Auto)", fmtEuro(e.market))
+        KV("Schmerzgrenze bei Verhandlung", fmtEuro(e.floor))
+        KV("Schnellverkauf", fmtEuro(e.quick))
+        KV("Spanne der Angebote (25–75 %)", "${fmtEuro(e.p25)} – ${fmtEuro(e.p75)}")
+        KV("Median", fmtEuro(e.median))
+        e.per10kKm?.let { KV("Preiseffekt je 10.000 km", fmtEuro(it)) }
+        e.perYear?.let { KV("Preiseffekt je Jahr", fmtEuro(it)) }
+        Text("Dein Preis ist günstiger als ${100 - e.askPercentile} % der Vergleichsangebote.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+        Text(e.method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        ScatterChart(e, ownKm)
+    }
+}
+
+@Composable
+private fun KV(k: String, v: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(k, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(v, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ScatterChart(e: Estimate, ownKm: Int) {
+    val pts = e.used
+    val minKm = minOf(pts.minOf { it.km }, ownKm).toFloat()
+    val maxKm = maxOf(pts.maxOf { it.km }, ownKm).toFloat()
+    val minP = minOf(pts.minOf { it.price }, e.askPrice).toFloat()
+    val maxP = maxOf(pts.maxOf { it.price }, e.market).toFloat()
+    val dot = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val own = Color(0xFFFF6F00)
+    val axis = MaterialTheme.colorScheme.outline
+    Column {
+        Text("Preis über km-Stand (orange = dein Auto)", style = MaterialTheme.typography.labelMedium)
+        Canvas(Modifier.fillMaxWidth().height(180.dp).padding(vertical = 6.dp)) {
+            val pad = 6.dp.toPx()
+            fun x(km: Float) = pad + (km - minKm) / (maxKm - minKm).coerceAtLeast(1f) * (size.width - 2 * pad)
+            fun y(p: Float) = size.height - pad - (p - minP) / (maxP - minP).coerceAtLeast(1f) * (size.height - 2 * pad)
+            drawLine(axis, Offset(pad, size.height - pad), Offset(size.width - pad, size.height - pad), 1.dp.toPx())
+            drawLine(axis, Offset(pad, pad), Offset(pad, size.height - pad), 1.dp.toPx())
+            pts.forEach { drawCircle(dot, 4.dp.toPx(), Offset(x(it.km.toFloat()), y(it.price.toFloat()))) }
+            val ox = x(ownKm.toFloat())
+            drawLine(own.copy(alpha = 0.5f), Offset(ox, pad), Offset(ox, size.height - pad), 1.5.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
+            drawCircle(own, 7.dp.toPx(), Offset(ox, y(e.askPrice.toFloat())))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(fmtKm(minKm.toInt()), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            Text(fmtKm(maxKm.toInt()), style = MaterialTheme.typography.labelSmall)
+        }
+        Text("${fmtEuro(minP.toInt())} – ${fmtEuro(maxP.toInt())}", style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun ListingRow(l: Listing, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
+        Row {
+            Text(l.title.ifBlank { "(ohne Titel)" }, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+            Text(fmtEuro(l.price), fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            listOfNotNull(
+                if (l.regYear > 0) "EZ " + (if (l.regMonth > 0) "%02d/".format(l.regMonth) else "") + l.regYear else null,
+                fmtKm(l.km), if (l.kw > 0) "${l.kw} kW" else null, l.source
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        HorizontalDivider(Modifier.padding(top = 8.dp))
+    }
+}
