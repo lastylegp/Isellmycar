@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.quantum.autoverkauf.AppViewModel
@@ -148,7 +149,10 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
                 if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             }
             OutlinedTextField(make, { make = it }, label = { Text("Marke (z. B. BMW, VW)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(model, { model = it }, label = { Text("Modell (z. B. 320, Golf)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(model, { model = it }, label = { Text("Modell (z. B. 320i, Golf)") }, singleLine = true,
+                isError = make.isNotBlank() && model.isBlank(),
+                supportingText = { if (make.isNotBlank() && model.isBlank()) Text("Pflicht für die Preisermittlung") },
+                modifier = Modifier.fillMaxWidth())
             OutlinedTextField(variant, { variant = it }, label = { Text("Variante (z. B. d Touring M Sport)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(regM, { regM = digits(it).take(2) }, label = { Text("EZ Monat") }, singleLine = true,
@@ -206,8 +210,9 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
             title = { Text("Erkannt im Fahrzeugschein") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    r.make?.let { Text("Marke: $it") }
-                    r.model?.let { Text("Modell: $it") }
+                    Text("Marke: " + (r.make ?: "nicht erkannt"), color = if (r.make == null) MaterialTheme.colorScheme.error else Color.Unspecified)
+                    Text("Modell: " + (r.model ?: "nicht erkannt – bitte selbst eintragen"),
+                        color = if (r.model == null) MaterialTheme.colorScheme.error else Color.Unspecified)
                     r.regYear?.let { y -> Text("Erstzulassung: " + (r.regMonth?.let { "%02d/".format(it) } ?: "") + y) }
                     r.kw?.let { Text("Leistung: $it kW (${(it * 1.35962).toInt()} PS)") }
                     r.fuel?.let { Text("Kraftstoff: ${it.label}") }

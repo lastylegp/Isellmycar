@@ -91,6 +91,9 @@ object RegistrationReader {
         val model = valueFor(lines, Regex("^D\\s?[.,]?\\s?3(?![0-9])"))
             ?.takeIf { it.length in 1..30 && !it.contains("Handelsbez", true) }?.let { prettyModel(it) }
 
+        // Fallback Modell: Typcodes/Modellnamen im Text (D.3 wird oft schlecht gelesen)
+        val modelFb = model ?: guessModel(up, make)
+
         // Erstzulassung: Feld B, sonst frühestes Datum im Dokument
         val dateRe = Regex("(\\d{2})\\.(\\d{2})\\.((?:19|20)\\d{2})")
         val bVal = valueFor(lines, Regex("^B(?=\\s|$|:)"))
@@ -117,6 +120,33 @@ object RegistrationReader {
             p3.contains("ELEKTR") -> Fuel.ELEKTRO
             else -> null
         }
-        return RegData(make, model, month, year, kw, fuel)
+        return RegData(make, modelFb, month, year, kw, fuel)
+    }
+
+    private val MODEL_NAMES = listOf(
+        "GOLF", "PASSAT", "POLO", "TIGUAN", "TOURAN", "SHARAN", "TOUAREG", "T-ROC", "T-CROSS", "UP", "ARTEON", "CADDY",
+        "ASTRA", "CORSA", "INSIGNIA", "ZAFIRA", "MOKKA", "MERIVA", "VECTRA", "GRANDLAND", "CROSSLAND",
+        "FOCUS", "FIESTA", "MONDEO", "KUGA", "PUMA", "C-MAX", "S-MAX", "GALAXY", "TRANSIT",
+        "OCTAVIA", "FABIA", "SUPERB", "KODIAQ", "KAROQ", "YETI", "LEON", "IBIZA", "ATECA", "ALHAMBRA",
+        "CLIO", "MEGANE", "SCENIC", "CAPTUR", "KADJAR", "TWINGO", "SANDERO", "DUSTER", "LOGAN",
+        "YARIS", "COROLLA", "AURIS", "RAV4", "AYGO", "CIVIC", "JAZZ", "CR-V", "QASHQAI", "MICRA", "JUKE",
+        "I10", "I20", "I30", "TUCSON", "SANTA FE", "CEED", "SPORTAGE", "PICANTO", "RIO", "SORENTO",
+        "MAZDA2", "MAZDA3", "MAZDA6", "CX-5", "CX-3", "MX-5", "SWIFT", "VITARA", "PANDA", "PUNTO", "TIPO", "500",
+        "COOPER", "FORTWO", "FORFOUR", "CAYENNE", "MACAN", "BOXSTER", "PANAMERA", "MODEL 3", "MODEL Y",
+        "XC60", "XC90", "XC40", "V40", "V60", "V70", "V90", "S60", "S90"
+    )
+
+    private fun guessModel(up: String, make: String?): String? {
+        val m = make?.uppercase() ?: ""
+        if (m.startsWith("BMW")) {
+            Regex("\\b([1-8]\\d{2}(?:XD|XI|SI|CI|CD|I|D|E))\\b").find(up)?.let { return it.groupValues[1].lowercase().replaceFirstChar { c -> c.uppercase() } }
+            Regex("\\b([XZM][1-8])\\b").find(up)?.let { return it.groupValues[1] }
+        }
+        if (m.startsWith("MERCEDES")) {
+            Regex("\\b([ABCEGSV]|CL[AKS]|GL[ABCEKS]|ML|SL[CK]?)\\s?(\\d{3})\\b").find(up)?.let { return "${it.groupValues[1]} ${it.groupValues[2]}" }
+        }
+        if (m == "AUDI") Regex("\\b(A[1-8]|Q[2-8]|TT|RS\\s?\\d|S[1-8])\\b").find(up)?.let { return it.groupValues[1] }
+        return MODEL_NAMES.firstOrNull { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(up) }
+            ?.let { prettyModel(it) }
     }
 }

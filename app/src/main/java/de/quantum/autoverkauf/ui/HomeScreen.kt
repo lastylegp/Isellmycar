@@ -71,6 +71,11 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                         .filterNotNull().joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (v.make.isNotBlank() && !v.isBasicComplete) Text(
+                    "Fehlt: " + v.missingFields().joinToString(", ") + " – ohne das keine Preisermittlung",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp)
+                )
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { go("vehicle") }) { Text(if (v.make.isBlank()) "Daten eingeben" else "Bearbeiten") }
             }

@@ -47,7 +47,13 @@ data class Vehicle(
     val defects: List<String> = emptyList(),
     val notes: String = ""
 ) {
-    val isBasicComplete get() = make.isNotBlank() && model.isNotBlank() && regYear > 1950 && mileageKm > 0
+    val isBasicComplete get() = missingFields().isEmpty()
+    fun missingFields(): List<String> = listOfNotNull(
+        if (make.isBlank()) "Marke" else null,
+        if (model.isBlank()) "Modell" else null,
+        if (regYear <= 1950) "Erstzulassung" else null,
+        if (mileageKm <= 0) "km-Stand" else null
+    )
     val ageYears get() = ageYears(regMonth, regYear)
     fun title() = listOf(make, model, variant).filter { it.isNotBlank() }.joinToString(" ")
     fun regText() = if (regYear > 0) (if (regMonth in 1..12) "%02d/%d".format(regMonth, regYear) else "$regYear") else "–"

@@ -66,7 +66,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
             item { Spacer(Modifier.height(4.dp)) }
             if (!v.isBasicComplete) item {
                 SectionCard("Fahrzeugdaten fehlen") {
-                    Text("Marke, Modell, EZ und km eintragen – sonst kann nicht sinnvoll verglichen werden.")
+                    Text("Fehlt: " + v.missingFields().joinToString(", ") + ". Ohne diese Angaben kann nicht sinnvoll verglichen werden.")
                 }
             }
             item {
