@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -38,7 +40,7 @@ val downloadModels by tasks.registering {
         if (!modelFile.exists() || modelFile.length() < 100_000) {
             modelFile.parentFile.mkdirs()
             val url = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/latest/efficientdet_lite2.tflite"
-            java.net.URI(url).toURL().openStream().use { i -> modelFile.outputStream().use { o -> i.copyTo(o) } }
+            URI(url).toURL().openStream().use { i -> modelFile.outputStream().use { o -> i.copyTo(o) } }
             println("Modell geladen: ${modelFile.length()} Bytes")
         }
     }
