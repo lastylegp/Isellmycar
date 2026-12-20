@@ -47,6 +47,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
+private const val NOT_FOUND_JS =
+    "(function(){var t=(document.title+' '+(document.body?document.body.innerText.slice(0,1500):''));" +
+    "return /seite nicht gefunden|seite nicht finden|page not found|\\b404\\b/i.test(t);})()"
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
@@ -57,7 +61,9 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
     var status by remember {
         mutableStateOf("Cookie-Banner bestätigen, ggf. Filter (EZ, km) im Portal anpassen, dann übernehmen.")
     }
-    val startUrl = remember { SearchUrls.url(portal, vm.vehicle) }
+    val candidates = remember { SearchUrls.candidates(portal, vm.vehicle) }
+    val startUrl = candidates.first()
+    var candIdx by remember { mutableStateOf(0) }
 
     val web = remember {
         WebView(ctx).apply {
@@ -68,7 +74,17 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
-                override fun onPageFinished(view: WebView?, url: String?) { loading = false }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    loading = false
+                    // "Seite nicht gefunden" erkennen -> nächstallgemeinere Such-URL laden
+                    view?.evaluateJavascript(NOT_FOUND_JS) { r ->
+                        if (r == "true" && candIdx < candidates.size - 1) {
+                            candIdx++
+                            status = "Seite gab es nicht – versuche allgemeinere Suche (${candIdx + 1}/${candidates.size}) …"
+                            view.loadUrl(candidates[candIdx])
+                        }
+                    }
+                }
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val s = request?.url?.scheme ?: return false
                     return s != "http" && s != "https" // App-Links (intent://, market://) blockieren
@@ -128,7 +144,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
     }
 
     Screen(portal.label, onBack, actions = {
-        IconButton(onClick = { web.loadUrl(startUrl) }) { Icon(Icons.Default.Refresh, "Suche neu laden") }
+        IconButton(onClick = { candIdx = 0; web.loadUrl(startUrl) }) { Icon(Icons.Default.Refresh, "Suche neu laden") }
     }, bottomBar = {
         Surface(tonalElevation = 3.dp) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp)) {

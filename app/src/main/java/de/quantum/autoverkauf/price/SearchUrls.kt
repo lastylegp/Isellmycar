@@ -28,38 +28,50 @@ object SearchUrls {
 
     fun makeSlug(make: String): String = makeAlias[make.trim().lowercase()] ?: slug(make)
 
-    fun url(p: Portal, v: Vehicle) = when (p) {
-        Portal.MOBILE -> mobile(v)
-        Portal.AS24 -> autoscout(v)
+    /** Portale führen Basismodelle: "320i"/"320d" -> "320", "C 200 CDI" -> "c-200". */
+    fun modelSlug(model: String): String {
+        val m = model.trim()
+        Regex("^(\\d{3})[a-zA-Z]{0,3}$").find(m)?.let { return it.groupValues[1] }
+        val parts = m.split(Regex("\\s+"))
+        val cut = parts.takeWhile { p -> !p.uppercase().matches(Regex("CDI|TDI|TSI|TFSI|HDI|DCI|CRDI|D|I|E|AMG|LINE|TOURING|AVANT|KOMBI")) }
+        return slug(cut.joinToString(" ").ifBlank { m })
     }
 
-    fun mobile(v: Vehicle): String {
-        if (v.make.isBlank()) return "https://suchen.mobile.de/fahrzeuge/search.html?vc=Car"
-        val parts = mutableListOf(makeSlug(v.make))
-        if (v.model.isNotBlank()) parts += slug(v.model)
-        when (v.fuel) {
-            Fuel.BENZIN -> parts += "benzin"
-            Fuel.DIESEL -> parts += "diesel"
-            else -> {}
+    fun url(p: Portal, v: Vehicle) = candidates(p, v).first()
+
+    /** Einstiegs-URLs vom genauesten zum allgemeinsten – bei "Seite nicht gefunden" wird die nächste geladen. */
+    fun candidates(p: Portal, v: Vehicle): List<String> = when (p) {
+        Portal.MOBILE -> {
+            val make = if (v.make.isNotBlank()) makeSlug(v.make) else ""
+            val model = if (v.model.isNotBlank()) modelSlug(v.model) else ""
+            val fuel = when (v.fuel) { Fuel.BENZIN -> "benzin"; Fuel.DIESEL -> "diesel"; else -> "" }
+            val base = "https://suchen.mobile.de/auto/"
+            listOfNotNull(
+                if (make.isNotEmpty() && model.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$model-$fuel.html" else null,
+                if (make.isNotEmpty() && model.isNotEmpty()) "$base$make-$model.html" else null,
+                if (make.isNotEmpty() && fuel.isNotEmpty()) "$base$make-$fuel.html" else null,
+                if (make.isNotEmpty()) "$base$make.html" else null,
+                "https://suchen.mobile.de/fahrzeuge/search.html?vc=Car"
+            ).distinct()
         }
-        return "https://suchen.mobile.de/auto/${parts.joinToString("-")}.html"
+        Portal.AS24 -> {
+            val make = if (v.make.isNotBlank()) makeSlug(v.make) else ""
+            val model = if (v.model.isNotBlank()) modelSlug(v.model) else ""
+            listOfNotNull(
+                if (make.isNotEmpty() && model.isNotEmpty()) autoscout(v, "/$make/$model") else null,
+                if (make.isNotEmpty()) autoscout(v, "/$make") else null,
+                autoscout(v, ""),
+                "https://www.autoscout24.de/lst"
+            ).distinct()
+        }
     }
 
-    fun autoscout(v: Vehicle): String {
-        val path = buildString {
-            append("https://www.autoscout24.de/lst")
-            if (v.make.isNotBlank()) {
-                append("/").append(makeSlug(v.make))
-                if (v.model.isNotBlank()) append("/").append(slug(v.model))
-            }
-        }
-        val b = Uri.parse(path).buildUpon()
+    fun mobile(v: Vehicle) = candidates(Portal.MOBILE, v).first()
+
+    private fun autoscout(v: Vehicle, path: String): String {
+        val b = Uri.parse("https://www.autoscout24.de/lst$path").buildUpon()
             .appendQueryParameter("atype", "C")
             .appendQueryParameter("cy", "D")
-            .appendQueryParameter("damaged_listing", "exclude")
-            .appendQueryParameter("ustate", "N,U")
-            .appendQueryParameter("sort", "standard")
-            .appendQueryParameter("desc", "0")
         if (v.regYear > 0) {
             b.appendQueryParameter("fregfrom", (v.regYear - 1).toString())
             b.appendQueryParameter("fregto", (v.regYear + 1).toString())
