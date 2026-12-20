@@ -53,6 +53,7 @@ object PriceEstimator {
     }
 
     private fun round100(x: Double) = (x / 100.0).roundToInt() * 100
+    private fun round10(x: Double) = (x / 10.0).roundToInt() * 10
     private fun nice(x: Double): Int {
         val h = round100(x)
         return if (h >= 2000) h - 10 else h
@@ -135,9 +136,9 @@ object PriceEstimator {
             used, market, ask, floor, quick,
             round100(pct(up, 0.25)), round100(pct(up, 0.5)), round100(pct(up, 0.75)),
             method, b10k, bYear, askPct,
-            ownEq, equipAvg, round100(base * ownEq),
-            v.features.mapNotNull { f -> Equipment.table[f]?.let { f to round100(base * it.first * 0.7) } }
-                .filter { it.second > 0 }.sortedByDescending { it.second }
+            ownEq, equipAvg, round10(base * ownEq),
+            v.features.mapNotNull { f -> Equipment.table[f]?.let { f to round10(base * it.first * 0.7) } }
+                .sortedByDescending { it.second }
         )
     }
 }

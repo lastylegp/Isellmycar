@@ -92,7 +92,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
             item {
                 if (est == null) SectionCard("Noch keine Schätzung") {
                     Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±2 Jahre, km ±40 %, Leistung ±15 %).")
-                } else EstimateCard(est, vm.vehicle.mileageKm)
+                } else EstimateCard(est, vm.vehicle.mileageKm, vm.vehicle.features.isNotEmpty())
             }
             if (comps.isNotEmpty()) {
                 item { Text("Vergleichbare Angebote (${comps.size})", style = MaterialTheme.typography.titleSmall) }
@@ -122,7 +122,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
 }
 
 @Composable
-private fun EstimateCard(e: Estimate, ownKm: Int) {
+private fun EstimateCard(e: Estimate, ownKm: Int, hasFeatures: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(BrandGradient).padding(22.dp)) {
             Column {
@@ -142,12 +142,14 @@ private fun EstimateCard(e: Estimate, ownKm: Int) {
             }
         }
         SectionCard("Ausstattung im Preis") {
-            if (e.equipDetails.isEmpty()) Text("Keine Ausstattung eingetragen – trag sie unter Fahrzeugdaten ein, sie fließt in den Preis ein.",
+            if (!hasFeatures) Text("Keine Ausstattung eingetragen – trag sie unter Fahrzeugdaten ein, sie fließt in den Preis ein.",
                 style = MaterialTheme.typography.bodyMedium)
             else {
                 e.equipDetails.forEach { (f, eur) -> KV(f, "+ " + fmtEuro(eur)) }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 KV("Ausstattung gesamt", "+ ${fmtEuro(e.equipEuro)} (%.1f %%)".format(e.equipOwn * 100))
+                Text("Aufschläge sind prozentual – bei günstigen Autos fallen sie entsprechend klein aus.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Vergleichsangebote: Ø %.1f %% Ausstattungswert erkannt – wird herausgerechnet.".format(e.equipAvg * 100),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
