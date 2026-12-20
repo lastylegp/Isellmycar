@@ -38,6 +38,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var vehicle by mutableStateOf(store.loadVehicle())
         private set
     val listings = mutableStateListOf<Listing>().apply { addAll(store.loadListings()) }
+    /** Wird bei jeder Änderung der Angebote erhöht (auch bei Detail-Updates gleicher Anzahl). */
+    var listingsVersion by mutableIntStateOf(0)
+        private set
     var warnings by mutableStateOf(store.loadWarnings())
         private set
     /** Wird bei jeder Foto-Änderung erhöht, damit Compose Datei-Status/Thumbnails neu liest. */
@@ -160,12 +163,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val add = new.filter { keys.add(it.key) }
         listings.addAll(add)
         store.saveListings(listings)
+        listingsVersion++
         return add.size
+    }
+
+    /** Angebot nach Detailprüfung ersetzen (gleicher Schlüssel). */
+    fun replaceListing(updated: Listing) {
+        val i = listings.indexOfFirst { it.key == updated.key }
+        if (i >= 0) { listings[i] = updated; store.saveListings(listings); listingsVersion++ }
     }
 
     fun clearListings() {
         listings.clear()
         store.saveListings(listings)
+        listingsVersion++
     }
 
     fun estimate(): Estimate? = PriceEstimator.estimate(vehicle, listings)

@@ -64,6 +64,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
     val candidates = remember { SearchUrls.candidates(portal, vm.vehicle) }
     val startUrl = candidates.first()
     var candIdx by remember { mutableStateOf(0) }
+    var finished by remember { mutableStateOf<String?>(null) }
 
     val web = remember {
         WebView(ctx).apply {
@@ -90,7 +91,8 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
                     return s != "http" && s != "https" // App-Links (intent://, market://) blockieren
                 }
             }
-            loadUrl(startUrl)
+            // erst laden, wenn der WebView angehängt und vermessen ist – sonst rechnen Bildergalerien mit Höhe 0
+            post { loadUrl(startUrl) }
         }
     }
     DisposableEffect(Unit) {
@@ -119,6 +121,7 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
             val (found, added) = collectPage()
             status = if (found == 0) "Keine Angebote erkannt – Cookie-Banner/Captcha offen oder keine Treffer?"
             else "$found erkannt, $added neu · gesamt ${vm.listings.size}. Weiterblättern und erneut übernehmen."
+            if (found > 0) finished = "✓ Seite übernommen – $found erkannt, $added neu, insgesamt ${vm.listings.size}."
             job = null
         }
     }
@@ -139,6 +142,8 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
                     delay(1500)
                 }
                 status = "Fertig: $pages Seite(n), $total neue Angebote · gesamt ${vm.listings.size}."
+                finished = "✓ ${if (pages >= 8) "8 Seiten" else "Alle $pages Seite(n)"} durchsucht – $total neue Angebote, " +
+                        "insgesamt ${vm.listings.size} gesammelt. Die Ausstattung jedes vergleichbaren Autos wird jetzt in der Auswertung geprüft."
             } finally { job = null }
         }
     }
@@ -149,11 +154,17 @@ fun PortalScreen(vm: AppViewModel, portal: Portal, onBack: () -> Unit) {
         Surface(tonalElevation = 3.dp) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp)) {
                 if (loading || job != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 6.dp))
-                Text(status, style = MaterialTheme.typography.bodySmall)
+                val fin = finished
+                if (fin != null && job == null) {
+                    Text(fin, style = MaterialTheme.typography.bodyMedium, color = BrandTeal,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Zurück zur Auswertung") }
+                } else Text(status, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (job == null) {
-                        Button(onClick = { single() }) { Text("Seite übernehmen") }
-                        OutlinedButton(onClick = { auto() }) { Text("Auto (8 Seiten)") }
+                        if (finished == null) Button(onClick = { single() }) { Text("Seite übernehmen") }
+                        else OutlinedButton(onClick = { finished = null; single() }) { Text("Seite übernehmen") }
+                        OutlinedButton(onClick = { finished = null; auto() }) { Text("Auto (8 Seiten)") }
                     } else {
                         OutlinedButton(onClick = { job?.cancel(); job = null; status = "Abgebrochen." }) { Text("Stopp") }
                     }

@@ -52,7 +52,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
     val v = vm.vehicle
     val (done, total) = vm.requiredDone()
     val hints = vm.hints()
-    val est = remember(v, vm.listings.size) { vm.estimate() }
+    val est = remember(v, vm.listingsVersion) { vm.estimate() }
 
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)

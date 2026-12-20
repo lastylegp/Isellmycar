@@ -22,7 +22,7 @@ class Store(ctx: Context) {
                     o.optString("src"), o.optString("t"), o.optInt("p"), o.optInt("km"),
                     o.optInt("m"), o.optInt("y"), o.optInt("kw"), o.optString("u"),
                     o.optJSONArray("f")?.let { f -> (0 until f.length()).map { f.getString(it) }.toSet() } ?: emptySet(),
-                    o.optString("i")
+                    o.optString("i"), o.optBoolean("c")
                 )
             }
         }.getOrNull()
@@ -34,7 +34,7 @@ class Store(ctx: Context) {
             a.put(
                 JSONObject().put("src", it.source).put("t", it.title).put("p", it.price).put("km", it.km)
                     .put("m", it.regMonth).put("y", it.regYear).put("kw", it.kw).put("u", it.url)
-                    .put("f", JSONArray(it.features.toList())).put("i", it.image)
+                    .put("f", JSONArray(it.features.toList())).put("i", it.image).put("c", it.checked)
             )
         }
         p.edit().putString("listings", a.toString()).apply()

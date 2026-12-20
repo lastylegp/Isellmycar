@@ -53,9 +53,14 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
     val ctx = LocalContext.current
     val v = vm.vehicle
     val n = vm.listings.size
-    val est = remember(v, n) { vm.estimate() }
-    val comps = remember(v, n) { vm.listings.filter { PriceEstimator.isComparable(v, it) }.sortedBy { it.price } }
+    val ver = vm.listingsVersion
+    val est = remember(v, ver) { vm.estimate() }
+    val comps = remember(v, ver) { vm.listings.filter { PriceEstimator.isComparable(v, it) }.sortedBy { it.price } }
     var confirmClear by remember { mutableStateOf(false) }
+    val check = remember { CheckState() }
+    var checkRun by remember { mutableStateOf(0) }
+    EquipmentChecker(vm, comps, checkRun, check)
+    val unchecked = comps.count { !it.checked && it.url.isNotBlank() }
 
     Screen("Preis ermitteln", onBack, actions = {
         IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.Delete, "Liste leeren") }
@@ -90,6 +95,27 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                     )
                 }
             }
+            if (comps.isNotEmpty()) item {
+                SectionCard("Ausstattung der Vergleichsautos") {
+                    when {
+                        check.running -> {
+                            Text("Prüfe Inserat ${check.done + 1} von ${check.total} – lese komplette Ausstattungsliste …",
+                                style = MaterialTheme.typography.bodyMedium)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { if (check.total == 0) 0f else check.done.toFloat() / check.total },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            )
+                            androidx.compose.material3.OutlinedButton(onClick = { check.stop = true }) { Text("Stopp") }
+                        }
+                        unchecked == 0 -> Text("✓ Alle ${comps.size} vergleichbaren Autos geprüft – Ausstattung mit deinem Auto abgeglichen.",
+                            style = MaterialTheme.typography.bodyMedium, color = BrandTeal, fontWeight = FontWeight.SemiBold)
+                        else -> {
+                            Text("$unchecked von ${comps.size} Inseraten noch nicht im Detail geprüft.", style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = { checkRun++ }, modifier = Modifier.padding(top = 8.dp)) { Text("Jetzt prüfen") }
+                        }
+                    }
+                }
+            }
             item {
                 if (est == null) SectionCard("Noch keine Schätzung") {
                     Text("Mindestens 3 vergleichbare Angebote nötig (EZ ±2 Jahre, km ±40 %, Leistung ±15 %).")
@@ -101,7 +127,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                     Text("Antippen öffnet das Inserat – so kannst du Zustand und Ausstattung selbst vergleichen.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(comps, key = { it.key }) { l -> ListingRow(l) {
+                items(comps, key = { it.key }) { l -> ListingRow(l, v.features) {
                     if (l.url.isNotBlank()) openListing(l)
                     else android.widget.Toast.makeText(ctx, "Für dieses Angebot wurde kein Link erkannt.", android.widget.Toast.LENGTH_SHORT).show()
                 } }
@@ -227,7 +253,7 @@ private fun ScatterChart(e: Estimate, ownKm: Int) {
 }
 
 @Composable
-private fun ListingRow(l: Listing, onClick: () -> Unit) {
+private fun ListingRow(l: Listing, own: Set<String>, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             NetImage(l.image, Modifier.width(96.dp).height(72.dp))
@@ -244,9 +270,22 @@ private fun ListingRow(l: Listing, onClick: () -> Unit) {
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (l.features.isNotEmpty()) Text(
+                if (own.isNotEmpty() && l.checked) {
+                    val same = own.count { it in l.features }
+                    Text("Ausstattung: $same von ${own.size} wie bei dir",
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                        color = if (same * 2 >= own.size) BrandTeal else MaterialTheme.colorScheme.error)
+                    val missing = own.filter { it !in l.features }
+                    if (missing.isNotEmpty()) Text("fehlt: " + missing.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    val extra = l.features.filter { it !in own }
+                    if (extra.isNotEmpty()) Text("zusätzlich: " + extra.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2)
+                } else if (!l.checked) Text("Ausstattung wird geprüft …", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (l.features.isNotEmpty()) Text(
                     l.features.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary, maxLines = 1
+                    color = MaterialTheme.colorScheme.secondary, maxLines = 2
                 )
             }
             Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

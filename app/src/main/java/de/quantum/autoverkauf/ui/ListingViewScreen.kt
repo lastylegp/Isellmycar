@@ -56,9 +56,19 @@ fun NetImage(url: String, modifier: Modifier) {
                 runCatching {
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.connectTimeout = 8000; c.readTimeout = 8000
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile")
-                    val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    c.inputStream.use { BitmapFactory.decodeStream(it, null, o) }?.asImageBitmap()
+                    c.instanceFollowRedirects = true
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
+                    c.setRequestProperty("Accept", "image/webp,image/jpeg,image/png,*/*")
+                    c.setRequestProperty("Referer", if (url.contains("autoscout24")) "https://www.autoscout24.de/" else "https://suchen.mobile.de/")
+                    val bytes = c.inputStream.use { it.readBytes() }
+                    val bmp = if (android.os.Build.VERSION.SDK_INT >= 28)
+                        runCatching {
+                            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, info, _ ->
+                                val w = info.size.width; if (w > 640) d.setTargetSampleSize(w / 640)
+                            }
+                        }.getOrNull()
+                    else null
+                    (bmp ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size))?.asImageBitmap()
                 }.getOrNull()
             }?.also { imgCache.put(url, it) }
         }
@@ -88,7 +98,9 @@ fun ListingViewScreen(url: String, title: String, onBack: () -> Unit) {
                     return s != "http" && s != "https"
                 }
             }
-            loadUrl(url)
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            post { loadUrl(url) } // erst nach dem Anhängen laden (Bildergalerie braucht echte Größe)
         }
     }
     DisposableEffect(Unit) { onDispose { web.stopLoading(); web.destroy() } }

@@ -38,11 +38,38 @@ object ListingParser {
     var t=parts.join('\n');
     var key=h||t;
     if(seen.has(key)) return; seen.add(key);
-    var im=box.querySelector('img')||card.querySelector('img'), is='';
-    if(im){ is=im.currentSrc||im.src||im.getAttribute('data-src')||''; if(is.indexOf('data:')===0) is=''; }
+    var is='', imgs=[].slice.call(box.querySelectorAll('img,source')).concat([].slice.call(card.querySelectorAll('img,source')));
+    for(var q=0;q<imgs.length&&!is;q++){
+      var m=imgs[q], c=[m.currentSrc,m.src,m.getAttribute('data-src'),m.getAttribute('data-lazy-src'),
+        ((m.getAttribute('srcset')||m.getAttribute('data-srcset')||'').split(',')[0]||'').trim().split(' ')[0]];
+      for(var z=0;z<c.length;z++){ var u=c[z]; if(u&&u.indexOf('http')===0&&!/\.svg|logo|icon|sprite|placeholder/i.test(u)){ is=u; break; } }
+    }
     out.push({t:t, h:h, n:hd?hd.innerText:'', i:is});
   });
   return JSON.stringify(out);
+})()
+"""
+
+    /**
+     * Detailseite eines Inserats: Ausstattungs-/Beschreibungsabschnitt + Titelbild (og:image).
+     * Liefert JSON-String {eq, body, img}.
+     */
+    const val DETAIL_JS = """
+(function(){
+  var parts=[];
+  var hs=document.querySelectorAll('h1,h2,h3,h4,h5,dt,[data-testid],[class*="quipment"],[class*="usstattung"]');
+  for(var i=0;i<hs.length;i++){
+    var h=hs[i], t=((h.innerText||'')+' '+(h.getAttribute('data-testid')||'')+' '+(h.className||'')).slice(0,200);
+    if(/ausstattung|equipment|features|beschreibung|description/i.test(t)){
+      var s=h.closest('section')||h.parentElement;
+      if(s&&s.innerText&&s.innerText.length<12000) parts.push(s.innerText);
+    }
+  }
+  var og=document.querySelector('meta[property="og:image"]');
+  var body=(document.body?document.body.innerText:'');
+  var cut=body.search(/ähnliche fahrzeuge|ähnliche angebote|das könnte dich|weitere angebote|similar/i);
+  if(cut>0) body=body.slice(0,cut);
+  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:og?og.content:''});
 })()
 """
 

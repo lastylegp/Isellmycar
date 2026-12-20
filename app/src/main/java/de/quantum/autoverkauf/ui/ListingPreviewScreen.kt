@@ -59,7 +59,7 @@ private fun PhotoView(file: File, version: Int, modifier: Modifier) {
 @Composable
 fun ListingPreviewScreen(vm: AppViewModel, onBack: () -> Unit) {
     val v = vm.vehicle
-    val est = remember(v, vm.listings.size) { vm.estimate() }
+    val est = remember(v, vm.listingsVersion) { vm.estimate() }
     val photos = vm.shots.map { vm.photoFile(it.id) }.filter { vm.photoVersion; it.exists() }
     val ps = (v.powerKw * 1.35962).toInt()
 
