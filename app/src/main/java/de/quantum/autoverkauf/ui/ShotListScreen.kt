@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Done
+import android.widget.Toast
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
@@ -52,6 +54,10 @@ fun ShotListScreen(
 
     Screen("Fotos  $done/$total", onBack, actions = {
         IconButton(onClick = { showTips = true }) { Icon(Icons.Default.Info, "Tipps") }
+        IconButton(onClick = {
+            vm.exportAll()
+            Toast.makeText(ctx, "Gespeichert in Bilder/Ich verkaufe mein Auto", Toast.LENGTH_SHORT).show()
+        }) { Icon(Icons.Default.Done, "In Galerie speichern") }
         IconButton(onClick = { sharePhotos(ctx, vm) }) { Icon(Icons.Default.Share, "Teilen") }
     }) { pad ->
         LazyColumn(Modifier.padding(pad)) {

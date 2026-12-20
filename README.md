@@ -53,3 +53,13 @@ Das Modell `efficientdet_lite2.tflite` lädt Gradle beim ersten Build automatisc
 ## Galerie-Import
 
 In der Foto-Liste „Galerie“ bei jedem Motiv bzw. in der Kamera. Importierte Bilder laufen durch dieselbe Prüfung + Anonymisierung.
+
+## Fahrzeugschein-Import
+
+Fahrzeugdaten → „Fotografieren“ / „Aus Galerie“: ML-Kit-Texterkennung liest D.1 (Marke), D.3 (Handelsname), B (EZ), P.2 (kW) und P.3 (Kraftstoff).
+Halter, Adresse, FIN werden nicht übernommen; die temporäre Kopie in der App wird nach der Erkennung gelöscht (Galerie-Original bleibt).
+
+## Galerie-Ordner
+
+Jedes bearbeitete Foto landet zusätzlich in **Bilder/Ich verkaufe mein Auto**, nummeriert in Inseratsreihenfolge
+(`01_Titelbild_Front_links.jpg` …). Häkchen in der Foto-Liste exportiert alle erneut.

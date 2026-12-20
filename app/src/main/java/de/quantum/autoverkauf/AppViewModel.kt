@@ -7,6 +7,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import de.quantum.autoverkauf.photo.GalleryExport
 import de.quantum.autoverkauf.data.Condition
 import de.quantum.autoverkauf.data.Listing
 import de.quantum.autoverkauf.data.Shot
@@ -55,18 +59,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun savePhoto(id: String, processed: File, original: File?, w: List<String>) {
         processed.copyTo(photoFile(id), overwrite = true)
         if (original != null && original != processed) original.copyTo(origFile(id), overwrite = true)
+        exportToGallery(id)
         warnings = warnings + (id to w)
         store.saveWarnings(warnings)
         photoVersion++
     }
 
     fun deletePhoto(id: String) {
+        galleryName(id)?.let { n -> viewModelScope.launch(Dispatchers.IO) { runCatching { GalleryExport.remove(getApplication(), n) } } }
         photoFile(id).delete()
         origFile(id).delete()
         warnings = warnings - id
         store.saveWarnings(warnings)
         photoVersion++
     }
+
+    private fun galleryName(id: String): String? {
+        val list = shots
+        val i = list.indexOfFirst { it.id == id }
+        return if (i < 0) null else GalleryExport.fileName(i, list[i].title)
+    }
+
+    /** Bearbeitetes Foto nach Bilder/Ich verkaufe mein Auto kopieren (nummeriert). */
+    fun exportToGallery(id: String) {
+        val n = galleryName(id) ?: return
+        val f = photoFile(id)
+        viewModelScope.launch(Dispatchers.IO) { runCatching { GalleryExport.export(getApplication(), f, n) } }
+    }
+
+    /** Alle vorhandenen Fotos neu exportieren (z. B. nach Änderung der Reihenfolge). */
+    fun exportAll() = shots.filter { photoFile(it.id).exists() }.forEach { exportToGallery(it.id) }
 
     fun requiredDone(): Pair<Int, Int> {
         val req = shots.filter { it.required }

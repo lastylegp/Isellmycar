@@ -1,6 +1,26 @@
 package de.quantum.autoverkauf.ui
 
+import android.Manifest
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import de.quantum.autoverkauf.data.RegData
+import de.quantum.autoverkauf.data.RegistrationReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -60,6 +80,37 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
     var notes by rememberSaveable { mutableStateOf(v0.notes) }
 
     fun digits(s: String) = s.filter { it.isDigit() }
+
+    // ---- Fahrzeugschein (ZB I) per Texterkennung
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<RegData?>(null) }
+    val camFile = remember { File(ctx.cacheDir, "zb1_cam.jpg") }
+    val camUri = remember { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", camFile) }
+
+    fun runOcr(f: File) {
+        scanning = true
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { runCatching { RegistrationReader.read(f) }.getOrNull() }
+            f.delete() // nur die temporäre Kopie in der App – nie das Galeriefoto
+            scanning = false
+            if (r == null || r.isEmpty()) Toast.makeText(ctx, "Nichts erkannt – Schein flach, hell und scharf fotografieren.", Toast.LENGTH_LONG).show()
+            else found = r
+        }
+    }
+    val takePic = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) runOcr(camFile) }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { g -> if (g) takePic.launch(camUri) }
+    val pickReg = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val f = File(ctx.cacheDir, "zb1_imp.jpg")
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } } != null }
+                    .getOrDefault(false)
+            }
+            if (ok) runOcr(f)
+        }
+    }
     fun save() {
         vm.updateVehicle(
             Vehicle(
@@ -85,6 +136,17 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
             Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            SectionCard("Aus Fahrzeugschein übernehmen") {
+                Text("Liest Marke (D.1), Handelsname (D.3), Erstzulassung (B), kW (P.2) und Kraftstoff (P.3). " +
+                        "Halter, Adresse und FIN werden ignoriert.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { camPerm.launch(Manifest.permission.CAMERA) }, enabled = !scanning) { Text("Fotografieren") }
+                    OutlinedButton(onClick = {
+                        pickReg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, enabled = !scanning) { Text("Aus Galerie") }
+                }
+                if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
             OutlinedTextField(make, { make = it }, label = { Text("Marke (z. B. BMW, VW)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(model, { model = it }, label = { Text("Modell (z. B. 320, Golf)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(variant, { variant = it }, label = { Text("Variante (z. B. d Touring M Sport)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -136,6 +198,33 @@ fun VehicleScreen(vm: AppViewModel, onBack: () -> Unit) {
                 minLines = 2, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    found?.let { r ->
+        AlertDialog(
+            onDismissRequest = { found = null },
+            title = { Text("Erkannt im Fahrzeugschein") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    r.make?.let { Text("Marke: $it") }
+                    r.model?.let { Text("Modell: $it") }
+                    r.regYear?.let { y -> Text("Erstzulassung: " + (r.regMonth?.let { "%02d/".format(it) } ?: "") + y) }
+                    r.kw?.let { Text("Leistung: $it kW (${(it * 1.35962).toInt()} PS)") }
+                    r.fuel?.let { Text("Kraftstoff: ${it.label}") }
+                    Text("km-Stand und Getriebe stehen nicht im Schein – bitte selbst eintragen.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    r.make?.let { make = it }; r.model?.let { model = it }
+                    r.regMonth?.let { regM = it.toString() }; r.regYear?.let { regY = it.toString() }
+                    r.kw?.let { kw = it.toString() }; r.fuel?.let { fuel = it }
+                    found = null
+                }) { Text("Übernehmen") }
+            },
+            dismissButton = { TextButton({ found = null }) { Text("Verwerfen") } }
+        )
     }
 }
 
