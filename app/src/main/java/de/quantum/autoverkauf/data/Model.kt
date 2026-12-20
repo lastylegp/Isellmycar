@@ -74,7 +74,16 @@ data class Listing(
     val checked: Boolean = false
 ) {
     val ageYears get() = ageYears(regMonth, regYear)
-    val key get() = if (url.isNotBlank()) url.substringBefore('?').substringBefore('#') else "$source|$price|$km|$regMonth/$regYear"
+    /**
+     * Eindeutiger Schlüssel. mobile.de nutzt für alle Inserate dieselbe Seite details.html?id=…,
+     * daher die Inserats-ID behalten; sonst Pfad ohne Tracking-Parameter.
+     */
+    val key: String get() {
+        if (url.isBlank()) return "$source|$price|$km|$regMonth/$regYear"
+        val id = Regex("[?&](?:id|listingId|adId)=([A-Za-z0-9-]+)").find(url)?.groupValues?.get(1)
+        val path = url.substringBefore('?').substringBefore('#')
+        return if (id != null) "$path#$id" else path
+    }
 }
 
 fun fmtEuro(v: Int) = "%,d €".format(v).replace(',', '.')
