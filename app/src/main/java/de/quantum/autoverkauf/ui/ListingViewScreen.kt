@@ -46,8 +46,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private val imgCache = LruCache<String, ImageBitmap>(80)
+private val imgErrors = HashMap<String, String>()
 
 /** Normale Chrome-Kennung statt WebView ("; wv", "Version/4.0") – manche Portale verstecken sonst Bilder/Galerien. */
+/** WebView schickt sonst "X-Requested-With: <Paketname>" mit – manche Bild-CDNs blocken das. */
+fun noRequestedWith(w: WebView) {
+    runCatching {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(w.settings, emptySet())
+    }
+}
+
 fun browserUserAgent(ua: String): String =
     ua.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
 
@@ -64,6 +73,8 @@ fun NetImage(url: String, modifier: Modifier) {
                     c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
                     c.setRequestProperty("Accept", "image/webp,image/jpeg,image/png,*/*")
                     c.setRequestProperty("Referer", if (url.contains("autoscout24")) "https://www.autoscout24.de/" else "https://suchen.mobile.de/")
+                    val code = c.responseCode
+                    if (code !in 200..299) { imgErrors[url] = "HTTP $code"; return@runCatching null }
                     val bytes = c.inputStream.use { it.readBytes() }
                     val bmp = if (android.os.Build.VERSION.SDK_INT >= 28)
                         runCatching {
@@ -73,14 +84,19 @@ fun NetImage(url: String, modifier: Modifier) {
                         }.getOrNull()
                     else null
                     (bmp ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size))?.asImageBitmap()
-                }.getOrNull()
+                        ?: run { imgErrors[url] = "Format (${c.contentType})"; null }
+                }.onFailure { imgErrors[url] = it.javaClass.simpleName }.getOrNull()
             }?.also { imgCache.put(url, it) }
         }
     }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center) {
         bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: Text("🚗", style = MaterialTheme.typography.titleLarge)
+            ?: androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🚗", style = MaterialTheme.typography.titleLarge)
+                Text(if (url.isBlank()) "kein Bild-Link" else imgErrors[url] ?: "",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
     }
 }
 
@@ -95,6 +111,7 @@ fun ListingViewScreen(url: String, title: String, onBack: () -> Unit) {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = browserUserAgent(settings.userAgentString)
+            noRequestedWith(this)
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { loading = true }
                 override fun onPageFinished(view: WebView?, url: String?) { loading = false }

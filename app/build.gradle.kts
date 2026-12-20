@@ -14,8 +14,8 @@ android {
         applicationId = "de.quantum.autoverkauf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.3"
+        versionCode = 17
+        versionName = "2.4"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // Fester Debug-Schlüssel im Repo: jeder CI-Build hat dieselbe Signatur -> Updates ohne Deinstallation
@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
     implementation("com.google.mlkit:text-recognition:16.0.1")
 }

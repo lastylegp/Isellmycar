@@ -49,6 +49,7 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = browserUserAgent(settings.userAgentString)
+            noRequestedWith(this)
             settings.blockNetworkImage = true // Bilder brauchen wir hier nicht – spart Daten
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { loading = true }
@@ -64,7 +65,7 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
         web.evaluateJavascript(js) { if (c.isActive) c.resume(it) }
     }
 
-    val todo = targets.filter { !it.checked && it.url.isNotBlank() }
+    val todo = targets.filter { (!it.checked || it.image.isBlank()) && it.url.isNotBlank() }
     LaunchedEffect(trigger, todo.isEmpty()) {
         if (todo.isEmpty()) return@LaunchedEffect
         st.running = true; st.stop = false; st.done = 0; st.total = todo.size

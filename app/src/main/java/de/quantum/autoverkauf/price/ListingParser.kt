@@ -66,10 +66,14 @@ object ListingParser {
     }
   }
   var og=document.querySelector('meta[property="og:image"]');
+  var big='';
+  if(!og||!og.content){ var im=document.querySelectorAll('img'); var bw=0;
+    for(var k=0;k<im.length;k++){ var u=im[k].currentSrc||im[k].src; var w=im[k].naturalWidth||im[k].width;
+      if(u&&u.indexOf('http')===0&&w>bw&&!/logo|icon|sprite/i.test(u)){ bw=w; big=u; } } }
   var body=(document.body?document.body.innerText:'');
   var cut=body.search(/ähnliche fahrzeuge|ähnliche angebote|das könnte dich|weitere angebote|similar/i);
   if(cut>0) body=body.slice(0,cut);
-  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:og?og.content:''});
+  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:(og&&og.content)?og.content:big});
 })()
 """
 
