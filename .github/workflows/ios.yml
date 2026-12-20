@@ -1,0 +1,89 @@
+name: iOS
+
+# Öffentliches Repo -> macOS-Standard-Runner kostenlos.
+# Ergebnis: unsignierte IPA (Release "ios-latest"). Sind ASC_KEY_ID, ASC_ISSUER_ID und ASC_KEY_P8 als
+# Repository-Secrets hinterlegt, wird zusätzlich signiert und zu App Store Connect / TestFlight hochgeladen.
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Zu App Store Connect hochladen (wenn Secrets vorhanden)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 27.x wählen (iOS-27-SDK)
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|rc" | sort -V | tail -1)
+          [ -n "$X" ] || X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] || { echo "::error::Kein Xcode 27.x auf dem Runner"; exit 1; }
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - name: Objekterkennungs-Modell laden
+        run: |
+          curl -fsSL -o ios/Isellmycar/efficientdet_lite2.tflite \
+            https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/latest/efficientdet_lite2.tflite
+          ls -la ios/Isellmycar/efficientdet_lite2.tflite
+
+      - name: Projekt erzeugen + Pods
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate && pod install --repo-update
+
+      - name: Archiv (unsigniert)
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Isellmycar.xcworkspace -scheme Isellmycar -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Isellmycar.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} archive | tee archive.log | grep -E "error:|ARCHIVE" || true
+          test -d build/Isellmycar.xcarchive/Products/Applications/Isellmycar.app
+
+      - name: Fehlerprotokoll
+        if: failure()
+        run: grep -B2 -A8 "error:" archive.log | head -400 || true
+
+      - name: Unsignierte IPA
+        run: |
+          mkdir -p ipa/Payload
+          cp -R build/Isellmycar.xcarchive/Products/Applications/Isellmycar.app ipa/Payload/
+          cd ipa && zip -qry ../Isellmycar-iOS-unsigned.ipa Payload
+
+      - name: Als Release "ios-latest" veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-latest
+          name: iOS latest build
+          prerelease: true
+          files: Isellmycar-iOS-unsigned.ipa
+
+      - name: Signieren + Upload zu App Store Connect
+        if: inputs.upload && env.ASC_KEY_ID != '' && env.ASC_ISSUER_ID != '' && env.ASC_KEY_P8 != ''
+        run: |
+          set -o pipefail
+          mkdir -p ~/private_keys
+          KEY=~/private_keys/AuthKey_$ASC_KEY_ID.p8
+          if echo "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then printf '%s\n' "$ASC_KEY_P8" > "$KEY"; else echo "$ASC_KEY_P8" | base64 --decode > "$KEY"; fi
+          xcodebuild -exportArchive -archivePath build/Isellmycar.xcarchive -exportOptionsPlist ios/ExportOptions.plist \
+            -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tee export.log | tail -40
+          grep -qiE "EXPORT SUCCEEDED|Upload succeeded|Uploaded" export.log

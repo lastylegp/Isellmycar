@@ -6,3 +6,8 @@ local.properties
 captures/
 .cxx/
 app/src/main/assets/*.tflite
+ios/Isellmycar/*.tflite
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/Pods/
+ios/Podfile.lock
