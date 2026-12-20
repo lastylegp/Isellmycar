@@ -19,6 +19,8 @@ import androidx.navigation.compose.rememberNavController
 import de.quantum.autoverkauf.price.Portal
 import de.quantum.autoverkauf.ui.AdTextScreen
 import de.quantum.autoverkauf.ui.AppTheme
+import de.quantum.autoverkauf.ui.BatchImportScreen
+import de.quantum.autoverkauf.ui.ListingPreviewScreen
 import de.quantum.autoverkauf.ui.CameraScreen
 import de.quantum.autoverkauf.ui.HomeScreen
 import de.quantum.autoverkauf.ui.PortalScreen
@@ -49,7 +51,8 @@ fun AppNav() {
             ShotListScreen(vm, back,
                 onShot = { id -> nav.navigate("camera/$id") },
                 onEdit = { id -> nav.navigate("camera/$id?edit=true") },
-                onPick = { id -> nav.navigate("camera/$id?pick=true") })
+                onPick = { id -> nav.navigate("camera/$id?pick=true") },
+                onImport = { nav.navigate("import") })
         }
         composable(
             "camera/{id}?edit={edit}&pick={pick}",
@@ -71,5 +74,7 @@ fun AppNav() {
             PortalScreen(vm, p, back)
         }
         composable("ad") { AdTextScreen(vm, back) }
+        composable("import") { BatchImportScreen(vm, back) }
+        composable("preview") { ListingPreviewScreen(vm, back) }
     }
 }

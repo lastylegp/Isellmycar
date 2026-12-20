@@ -94,9 +94,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { go("shots") }) { Text("Foto-Assistent") }
-                    vm.nextMissing()?.let { s ->
-                        FilledTonalButton(onClick = { go("camera/${s.id}") }) { Text("Nächstes Foto") }
-                    }
+                    FilledTonalButton(onClick = { go("import") }) { Text("Aus Galerie") }
                 }
             }
         }
@@ -118,8 +116,10 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                 Text("Text erzeugen, Fotos in Inseratsreihenfolge teilen – liegen auch in Bilder/Ich verkaufe mein Auto.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
+                Button(onClick = { go("preview") }) { Text("Inserat-Vorschau ansehen") }
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { go("ad") }) { Text("Inseratstext") }
+                    FilledTonalButton(onClick = { go("ad") }) { Text("Inseratstext") }
                     FilledTonalButton(onClick = { sharePhotos(ctx, vm) }) {
                         Icon(Icons.Default.Share, null, Modifier.size(18.dp)); Text("  Fotos teilen")
                     }

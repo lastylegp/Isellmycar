@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Done
 import android.widget.Toast
@@ -43,7 +44,8 @@ import de.quantum.autoverkauf.data.ShotCatalog
 @Composable
 fun ShotListScreen(
     vm: AppViewModel, onBack: () -> Unit,
-    onShot: (String) -> Unit, onEdit: (String) -> Unit, onPick: (String) -> Unit
+    onShot: (String) -> Unit, onEdit: (String) -> Unit, onPick: (String) -> Unit,
+    onImport: () -> Unit
 ) {
     val ctx = LocalContext.current
     val shots = vm.shots
@@ -54,6 +56,7 @@ fun ShotListScreen(
 
     Screen("Fotos  $done/$total", onBack, actions = {
         IconButton(onClick = { showTips = true }) { Icon(Icons.Default.Info, "Tipps") }
+        IconButton(onClick = onImport) { Icon(Icons.Default.Add, "Mehrere aus Galerie importieren") }
         IconButton(onClick = {
             vm.exportAll()
             Toast.makeText(ctx, "Gespeichert in Bilder/Ich verkaufe mein Auto", Toast.LENGTH_SHORT).show()

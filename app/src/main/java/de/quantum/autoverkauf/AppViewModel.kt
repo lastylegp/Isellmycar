@@ -11,6 +11,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import de.quantum.autoverkauf.photo.GalleryExport
+import de.quantum.autoverkauf.photo.PhotoQuality
+import de.quantum.autoverkauf.photo.loadBitmap
+import de.quantum.autoverkauf.photo.saveJpeg
+import de.quantum.autoverkauf.data.Guide
+import kotlinx.coroutines.withContext
 import de.quantum.autoverkauf.data.Condition
 import de.quantum.autoverkauf.data.Listing
 import de.quantum.autoverkauf.data.Shot
@@ -85,6 +90,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = galleryName(id) ?: return
         val f = photoFile(id)
         viewModelScope.launch(Dispatchers.IO) { runCatching { GalleryExport.export(getApplication(), f, n) } }
+    }
+
+    /** Import ohne Editor: Erkennung + Schwärzung automatisch (später über „Schwärzen“ nachbearbeitbar). */
+    suspend fun autoProcess(id: String, src: File) {
+        val shot = shots.firstOrNull { it.id == id } ?: return
+        val car = shot.guide == Guide.CAR_34 || shot.guide == Guide.CAR_SIDE || shot.guide == Guide.CAR_FRONT
+        val tmp = File(getApplication<Application>().cacheDir, "auto_$id.jpg")
+        val w = withContext(Dispatchers.Default) {
+            val bmp = loadBitmap(src, 3200) ?: return@withContext null
+            val det = runCatching { anonymizer.detect(bmp, car) }.getOrNull()
+            val out = if (det != null && det.regions.isNotEmpty()) anonymizer.apply(bmp, det.regions, det.mainCar) else bmp
+            saveJpeg(out, tmp)
+            if (out !== bmp) out.recycle()
+            bmp.recycle()
+            PhotoQuality.analyze(src, null, false)
+        } ?: return
+        savePhoto(id, tmp, src, w)
+        tmp.delete()
     }
 
     /** Alle vorhandenen Fotos neu exportieren (z. B. nach Änderung der Reihenfolge). */

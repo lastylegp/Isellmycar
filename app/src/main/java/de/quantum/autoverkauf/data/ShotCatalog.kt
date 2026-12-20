@@ -69,7 +69,7 @@ object ShotCatalog {
         Shot("wheel", Category.RAEDER, "Rad vorne (Felge + Reifen)",
             "Ventil nach unten, Felge sauber, aus Nabenhöhe fotografieren.", Guide.DETAIL),
         Shot("tread", Category.RAEDER, "Reifenprofil",
-            "Profiltiefenmesser oder 1-€-Münze ins Profil – zeigt, dass keine neuen Reifen fällig sind.", Guide.DETAIL),
+            "Profiltiefenmesser oder 1-€-Münze ins Profil – zeigt, dass keine neuen Reifen fällig sind.", Guide.DETAIL, required = false),
         Shot("dot", Category.RAEDER, "DOT-Nummer (Reifenalter)",
             "4-stellige DOT-Zahl an der Reifenflanke (z. B. 2321 = KW 23/2021).", Guide.DETAIL, required = false),
         // Technik
