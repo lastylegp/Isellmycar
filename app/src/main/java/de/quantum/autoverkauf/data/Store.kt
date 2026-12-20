@@ -22,7 +22,9 @@ class Store(ctx: Context) {
                     o.optString("src"), o.optString("t"), o.optInt("p"), o.optInt("km"),
                     o.optInt("m"), o.optInt("y"), o.optInt("kw"), o.optString("u"),
                     o.optJSONArray("f")?.let { f -> (0 until f.length()).map { f.getString(it) }.toSet() } ?: emptySet(),
-                    o.optString("i"), o.optBoolean("c"), o.optString("z")
+                    o.optString("i"), o.optBoolean("c"), o.optString("z"),
+                    o.optJSONArray("d")?.let { d -> (0 until d.length()).map { d.getString(it) }.toSet() } ?: emptySet(),
+                    o.optInt("cv")
                 )
             }
         }.getOrNull()
@@ -34,7 +36,7 @@ class Store(ctx: Context) {
             a.put(
                 JSONObject().put("src", it.source).put("t", it.title).put("p", it.price).put("km", it.km)
                     .put("m", it.regMonth).put("y", it.regYear).put("kw", it.kw).put("u", it.url)
-                    .put("f", JSONArray(it.features.toList())).put("i", it.image).put("c", it.checked).put("z", it.zip)
+                    .put("f", JSONArray(it.features.toList())).put("i", it.image).put("c", it.checked).put("z", it.zip).put("d", JSONArray(it.damage.toList())).put("cv", it.checkVer)
             )
         }
         p.edit().putString("listings", a.toString()).apply()

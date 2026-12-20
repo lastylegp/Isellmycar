@@ -76,7 +76,11 @@ data class Listing(
     /** true = Inserat wurde geöffnet und die komplette Ausstattungsliste gelesen */
     val checked: Boolean = false,
     /** PLZ des Anbieters (aus der Trefferkarte) */
-    val zip: String = ""
+    val zip: String = "",
+    /** erkannte Schadens-/Mängelhinweise */
+    val damage: Set<String> = emptySet(),
+    /** Version der Detailprüfung (bei neuen Prüfungen hochzählen -> alte Angebote werden nachgeprüft) */
+    val checkVer: Int = 0
 ) {
     val ageYears get() = ageYears(regMonth, regYear)
     /**

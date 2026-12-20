@@ -63,7 +63,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
     val check = remember { CheckState() }
     var checkRun by remember { mutableStateOf(0) }
     EquipmentChecker(vm, comps, checkRun, check)
-    val unchecked = comps.count { !it.checked && it.url.isNotBlank() }
+    val unchecked = comps.count { (!it.checked || it.checkVer < CHECK_VER) && it.url.isNotBlank() }
 
     Screen("Preis ermitteln", onBack, actions = {
         IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.Delete, "Liste leeren") }
@@ -111,7 +111,7 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                             )
                             androidx.compose.material3.OutlinedButton(onClick = { check.stop = true }) { Text("Stopp") }
                         }
-                        unchecked == 0 -> Text("✓ Alle ${comps.size} vergleichbaren Autos geprüft – Ausstattung mit deinem Auto abgeglichen.",
+                        unchecked == 0 -> Text("✓ Alle ${comps.size} vergleichbaren Autos geprüft – Ausstattung abgeglichen, Schäden markiert.",
                             style = MaterialTheme.typography.bodyMedium, color = BrandTeal, fontWeight = FontWeight.SemiBold)
                         else -> {
                             Text("$unchecked von ${comps.size} Inseraten noch nicht im Detail geprüft.", style = MaterialTheme.typography.bodyMedium)
@@ -130,6 +130,13 @@ fun PriceScreen(vm: AppViewModel, onBack: () -> Unit, openPortal: (Portal) -> Un
                 item {
                     Text("Antippen öffnet das Inserat – so kannst du Zustand und Ausstattung selbst vergleichen.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val dmgCount = comps.count { it.damage.isNotEmpty() }
+                if (dmgCount > 0) item {
+                    Text("⚠ $dmgCount Angebot(e) mit Schadenshinweis – " +
+                            (if (v.condition == de.quantum.autoverkauf.data.Condition.MAENGEL) "werden mitgerechnet (dein Auto hat Mängel)."
+                            else "nicht im Preis berücksichtigt."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 items(comps, key = { it.key }) { l -> ListingRow(l, v.features, vm.distanceOf(l)) {
                     if (l.url.isNotBlank()) openListing(l)
@@ -265,6 +272,14 @@ private fun ListingRow(l: Listing, own: Set<String>, dist: Double?, onClick: () 
             Column(Modifier.weight(1f)) {
                 Text(l.title.ifBlank { "(ohne Titel)" }, maxLines = 2, style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold)
+                if (l.damage.isNotEmpty()) Text(
+                    "⚠ " + l.damage.joinToString(", "),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.error)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
                 Text(fmtEuro(l.price), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary)
                 Text(

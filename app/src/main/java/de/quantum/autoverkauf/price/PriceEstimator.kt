@@ -97,8 +97,11 @@ object PriceEstimator {
         return DoubleArray(3) { m[it][3] / m[it][it] }
     }
 
+    /** Beschädigte Angebote verfälschen den Preis – nur mitrechnen, wenn das eigene Auto selbst Mängel hat. */
+    fun countsForPrice(v: Vehicle, l: Listing) = l.damage.isEmpty() || v.condition == de.quantum.autoverkauf.data.Condition.MAENGEL
+
     fun estimate(v: Vehicle, all: List<Listing>, dist: (Listing) -> Double? = { null }): Estimate? {
-        val comps = all.filter { isComparable(v, it, dist(it)) }
+        val comps = all.filter { isComparable(v, it, dist(it)) && countsForPrice(v, it) }
         if (comps.size < 3) return null
         val ps = comps.map { it.price }.sorted()
         val q1 = pct(ps, 0.25); val q3 = pct(ps, 0.75); val iqr = q3 - q1

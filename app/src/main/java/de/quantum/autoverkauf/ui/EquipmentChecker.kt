@@ -27,6 +27,9 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
 
+/** Aktuelle Version der Detailprüfung (2 = mit Schadenserkennung). */
+const val CHECK_VER = 2
+
 /** Fortschritt der Ausstattungsprüfung. */
 class CheckState {
     var running by mutableStateOf(false)
@@ -65,7 +68,7 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
         web.evaluateJavascript(js) { if (c.isActive) c.resume(it) }
     }
 
-    val todo = targets.filter { (!it.checked || it.image.isBlank() || it.zip.isBlank()) && it.url.isNotBlank() }
+    val todo = targets.filter { (!it.checked || it.checkVer < CHECK_VER || it.image.isBlank() || it.zip.isBlank()) && it.url.isNotBlank() }
     LaunchedEffect(trigger, todo.isEmpty()) {
         if (todo.isEmpty()) return@LaunchedEffect
         st.running = true; st.stop = false; st.done = 0; st.total = todo.size
@@ -84,7 +87,9 @@ fun EquipmentChecker(vm: AppViewModel, targets: List<Listing>, trigger: Int, st:
             val feats = if (text.isNotBlank()) Equipment.detect(text) + l.features else l.features
             val img = o?.optString("img").orEmpty().takeIf { it.startsWith("http") }
             val zip = o?.optString("zip").orEmpty().takeIf { it.length == 5 } ?: l.zip
-            vm.replaceListing(l.copy(features = feats, image = img ?: l.image, checked = o != null, zip = zip))
+            val dmg = l.damage + de.quantum.autoverkauf.data.Damage.detect(eq + "\n" + o?.optString("state").orEmpty())
+            vm.replaceListing(l.copy(features = feats, image = img ?: l.image, checked = o != null, zip = zip, damage = dmg,
+                checkVer = if (o != null) CHECK_VER else l.checkVer))
             st.done++
         } } finally {
             st.running = false

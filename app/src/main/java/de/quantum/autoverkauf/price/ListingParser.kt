@@ -1,5 +1,6 @@
 package de.quantum.autoverkauf.price
 
+import de.quantum.autoverkauf.data.Damage
 import de.quantum.autoverkauf.data.Equipment
 import de.quantum.autoverkauf.data.Listing
 import org.json.JSONArray
@@ -73,9 +74,11 @@ object ListingParser {
   var body=(document.body?document.body.innerText:'');
   var zm=body.match(/DE-(\d{5})\s/)||body.match(/(\d{5})\s+[^\n]{2,60},\s*DE\b/)||body.match(/(?:^|\n)\s*(\d{5})\s+[A-ZÄÖÜ][a-zäöüß]/);
   var zip=zm?zm[1]:'';
+  var st=[], sm, sre=/(fahrzeugzustand|zustand|schäden|schaden|unfallschaden|unfallfrei|hauptuntersuchung|hu)\s*[:\n]\s*([^\n]{0,80})/gi;
+  while((sm=sre.exec(body))!==null && st.length<20) st.push(sm[1]+': '+sm[2]);
   var cut=body.search(/ähnliche fahrzeuge|ähnliche angebote|das könnte dich|weitere angebote|similar/i);
   if(cut>0) body=body.slice(0,cut);
-  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:(og&&og.content)?og.content:big, zip:zip});
+  return JSON.stringify({eq:parts.join('\n').slice(0,20000), body:body.slice(0,15000), img:(og&&og.content)?og.content:big, zip:zip, state:st.join('\n')});
 })()
 """
 
@@ -171,7 +174,7 @@ object ListingParser {
             .take(120)
         val zip = Regex("""(?:^|[\s,(]|DE-)(\d{5})\s+[A-ZÄÖÜ][a-zäöüß]""").find(t0)?.groupValues?.get(1) ?: ""
         return Listing(source, title, price, km, month, year, kw, href, Equipment.detect("$heading\n$t0"),
-            img.takeIf { it.startsWith("http") } ?: "", zip = zip)
+            img.takeIf { it.startsWith("http") } ?: "", zip = zip, damage = Damage.detect("$heading\n$t0"))
     }
 
     fun parse(source: String, raw: String?): List<Listing> =
